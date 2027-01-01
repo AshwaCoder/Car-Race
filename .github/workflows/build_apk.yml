@@ -34,6 +34,11 @@ jobs:
           flutter create . --project-name apex_circuit --org com.ashwacoder.apexcircuit --platforms=android
           rm -f test/widget_test.dart
 
+      - name: Install Custom App Icon
+        run: |
+          rm -f android/app/src/main/res/mipmap-*/ic_launcher*.png
+          cp -r assets/icon/android_res/. android/app/src/main/res/
+
       - name: Configure Android Manifest
         run: |
           python3 - <<'EOF'
@@ -42,6 +47,12 @@ jobs:
               text = f.read()
 
           text = text.replace('android:label="apex_circuit"', 'android:label="Apex Circuit"')
+          if 'android:roundIcon' not in text:
+              text = text.replace(
+                  'android:icon="@mipmap/ic_launcher"',
+                  'android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher_round"',
+                  1,
+              )
           if 'android:screenOrientation' not in text:
               text = text.replace(
                   'android:name=".MainActivity"',
