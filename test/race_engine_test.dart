@@ -1,0 +1,182 @@
+import 'package:apex_circuit/game/race_car.dart';
+import 'package:apex_circuit/game/race_engine.dart';
+import 'package:apex_circuit/models/car_spec.dart';
+import 'package:apex_circuit/models/game_state.dart';
+import 'package:apex_circuit/models/progress_data.dart';
+import 'package:apex_circuit/models/track_spec.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('TrackGeometry', () {
+    test('all four tracks build valid closed splines with props clear of road', () {
+      for (final spec in TrackCatalog.all) {
+        final geom = TrackCatalog.geometryFor(spec.id);
+        expect(geom.samples.length, greaterThanOrEqualTo(200));
+        expect(geom.totalLength, greaterThan(3000));
+        expect(geom.bounds.width, greaterThan(1000));
+        expect(geom.bounds.height, greaterThan(1000));
+
+        // Every non-light scenery prop should stay outside the road + curb + barrier margin.
+        final minDist = geom.roadHalfWidth + geom.curbWidth + geom.barrierMargin;
+        for (final prop in geom.props) {
+          final proj = geom.project(prop.position);
+          expect(proj.absLateral, greaterThanOrEqualTo(minDist - 1.0),
+              reason: 'Prop on ${spec.id} too close to centerline');
+        }
+      }
+    });
+
+    test('distance wrapping and projection behave seamlessly across start/finish', () {
+      final geom = TrackCatalog.geometryFor('sunstone');
+      expect(geom.wrapDistance(-10), closeTo(geom.totalLength - 10, 1e-6));
+      expect(geom.wrapDistance(geom.totalLength + 25), closeTo(25, 1e-6));
+
+      final sample = geom.sampleAtDistance(120);
+      final offsetPt = sample.position + sample.normal * 25;
+      final proj = geom.project(offsetPt);
+      expect(proj.lateralOffset, closeTo(25, 4.0));
+      expect(proj.distanceAlong, closeTo(120, 12.0));
+    });
+  });
+
+  group('RaceEngine simulation', () {
+    test('countdown transitions cleanly into racing phase', () {
+      int ticks = 0;
+      bool went = false;
+      final engine = RaceEngine(
+        config: const RaceConfig(trackId: 'sunstone', playerCarId: 'apex_gt', laps: 2),
+        callbacks: RaceCallbacks(
+          onCountdownTick: (_) => ticks++,
+          onRaceGo: () => went = true,
+        ),
+      );
+      expect(engine.phase, RacePhase.countdown);
+      for (int i = 0; i < 250; i++) {
+        engine.step(0.016, CarInput.idle);
+      }
+      expect(ticks, 3);
+      expect(went, isTrue);
+      expect(engine.phase, RacePhase.racing);
+    });
+
+    test('player car accelerates, drifts, builds nitro, and activates boost', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(trackId: 'sunstone', playerCarId: 'apex_gt', laps: 2),
+      );
+      // Skip countdown and clear AI ahead on the main straight.
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+      final startSample = engine.track.sampleAtDistance(0);
+      engine.cars.removeWhere((c) => !c.isPlayer);
+      engine.playerCar
+        ..position = startSample.position
+        ..heading = startSample.tangent.direction
+        ..velocity = Offset.zero;
+
+      // Accelerate straight for 0.8s (stays cleanly on asphalt).
+      for (int i = 0; i < 50; i++) {
+        engine.step(0.016, const CarInput(throttle: 1.0));
+      }
+      final baseSpeed = engine.playerCar.speed;
+      expect(baseSpeed, greaterThan(180));
+
+      // Trigger nitro and verify boost accelerates significantly faster.
+      final savedPos = engine.playerCar.position;
+      final savedVel = engine.playerCar.velocity;
+      final savedHeading = engine.playerCar.heading;
+
+      // Baseline: 0.5s more without nitro.
+      for (int i = 0; i < 30; i++) {
+        engine.step(0.016, const CarInput(throttle: 1.0));
+      }
+      final noNitroSpeed = engine.playerCar.speed;
+
+      // Nitro run: same starting state with nitro active.
+      engine.playerCar
+        ..position = savedPos
+        ..velocity = savedVel
+        ..heading = savedHeading
+        ..nitro = 0.85
+        ..isNitroActive = false;
+      engine.step(0.016, const CarInput(throttle: 1.0, nitro: true));
+      expect(engine.playerCar.isNitroActive, isTrue);
+      for (int i = 0; i < 30; i++) {
+        engine.step(0.016, const CarInput(throttle: 1.0));
+      }
+      expect(engine.playerCar.speed, greaterThan(noNitroSpeed));
+
+      // Hard steer + drift keeps car inside barrier boundary.
+      for (int i = 0; i < 100; i++) {
+        engine.step(0.016, const CarInput(throttle: 1.0, steer: 1.0, drift: true));
+      }
+      final proj = engine.track.project(engine.playerCar.position);
+      expect(proj.absLateral, lessThanOrEqualTo(engine.track.barrierHalfDistance + 2.0));
+    });
+
+    test('demo AI cars race smoothly and advance progress', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(
+          trackId: 'harbor',
+          playerCarId: 'breeze_rs',
+          totalRacers: 4,
+          laps: 3,
+        ),
+        demoMode: true,
+      );
+      final initialProg = engine.cars.first.progressS;
+      for (int i = 0; i < 300; i++) {
+        engine.step(0.016, CarInput.idle);
+      }
+      expect(engine.cars.first.speed, greaterThan(100));
+      expect(engine.cars.first.progressS, isNot(equals(initialProg)));
+    });
+  });
+
+  group('Models & Persistence', () {
+    test('ProgressData JSON round-trip preserves records and unlocks', () {
+      const original = ProgressData(
+        selectedCarId: 'alpine_evo',
+        carLiveries: {'alpine_evo': 2},
+        unlockedCarIds: {'apex_gt', 'breeze_rs', 'dune_viper', 'alpine_evo'},
+        trackRecords: {
+          'sunstone': TrackRecord(
+            bestLap: 24.51,
+            bestRaceTime: 74.12,
+            racesPlayed: 5,
+            wins: 2,
+            bestPosition: 1,
+          ),
+        },
+        totalRaces: 5,
+        totalWins: 2,
+        totalPodiums: 4,
+        championshipWins: 0,
+        totalDriftMeters: 312.5,
+        soundMuted: true,
+        controlMode: ControlMode.tilt,
+        tiltSensitivity: 1.35,
+      );
+
+      final restored = ProgressData.fromJson(original.toJson());
+      expect(restored.selectedCarId, 'alpine_evo');
+      expect(restored.liveryFor('alpine_evo'), 2);
+      expect(restored.isUnlocked('dune_viper'), isTrue);
+      expect(restored.isUnlocked('valkyrie_x'), isFalse);
+      expect(restored.recordFor('sunstone').bestLap, closeTo(24.51, 1e-6));
+      expect(restored.soundMuted, isTrue);
+      expect(restored.controlMode, ControlMode.tilt);
+      expect(restored.tiltSensitivity, closeTo(1.35, 1e-6));
+    });
+
+    test('time and ordinal formatting helpers', () {
+      expect(formatRaceTime(74.32), '01:14.32');
+      expect(formatRaceTime(null), '--:--.--');
+      expect(ordinal(1), '1st');
+      expect(ordinal(2), '2nd');
+      expect(ordinal(3), '3rd');
+      expect(ordinal(4), '4th');
+      expect(ordinal(11), '11th');
+      expect(CarCatalog.all.length, 5);
+    });
+  });
+}
