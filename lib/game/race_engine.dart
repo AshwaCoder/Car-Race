@@ -61,7 +61,9 @@ class RaceEngine {
   bool resultsReady = false;
 
   // Smooth camera state
+  CameraMode cameraMode;
   Offset cameraPos = Offset.zero;
+  double cameraHeading = 0;
   double cameraZoom = 1.0;
   double shakeIntensity = 0;
 
@@ -71,6 +73,7 @@ class RaceEngine {
   RaceEngine({
     required this.config,
     this.demoMode = false,
+    this.cameraMode = CameraMode.chaseUp,
     this.callbacks = const RaceCallbacks(),
   })  : trackSpec = TrackCatalog.byId(config.trackId),
         track = TrackCatalog.geometryFor(config.trackId) {
@@ -159,7 +162,8 @@ class RaceEngine {
     _lastPlayerRank = playerCar.positionRank;
     _overtakeCooldown = 0;
     cameraPos = playerCar.position;
-    cameraZoom = demoMode ? 0.78 : 0.95;
+    cameraHeading = playerCar.heading;
+    cameraZoom = demoMode ? 0.72 : (cameraMode == CameraMode.chaseUp ? 0.90 : 0.95);
   }
 
   /// Advance simulation by [dt] seconds (clamped for stability).
@@ -231,17 +235,33 @@ class RaceEngine {
       }
     }
 
-    // Update camera with smooth velocity look-ahead & speed zoom.
+    // Update camera with smooth velocity look-ahead (fixed) or heading-up tracking (chaseUp).
     final focus = demoMode ? cars.first : playerCar;
-    final lookAhead = focus.velocity * (demoMode ? 0.12 : 0.22);
-    final desiredCam = focus.position + lookAhead;
-    final camLerp = 1.0 - math.exp(-safeDt * 7.5);
-    cameraPos = Offset.lerp(cameraPos, desiredCam, camLerp)!;
+    if (cameraMode == CameraMode.chaseUp) {
+      final camLerp = 1.0 - math.exp(-safeDt * 12.0);
+      cameraPos = Offset.lerp(cameraPos, focus.position, camLerp)!;
+
+      double diff = focus.heading - cameraHeading;
+      while (diff > math.pi) {
+        diff -= 2 * math.pi;
+      }
+      while (diff < -math.pi) {
+        diff += 2 * math.pi;
+      }
+      final headingLerp = 1.0 - math.exp(-safeDt * 9.0);
+      cameraHeading += diff * headingLerp;
+    } else {
+      final lookAhead = focus.velocity * (demoMode ? 0.12 : 0.22);
+      final desiredCam = focus.position + lookAhead;
+      final camLerp = 1.0 - math.exp(-safeDt * 7.5);
+      cameraPos = Offset.lerp(cameraPos, desiredCam, camLerp)!;
+    }
 
     final speedFactor = (focus.speed / 560.0).clamp(0.0, 1.0);
+    final baseZoom = cameraMode == CameraMode.chaseUp ? 0.92 : 1.02;
     final targetZoom = demoMode
         ? 0.72
-        : (1.02 - speedFactor * 0.22 - (focus.isNitroActive ? 0.04 : 0.0));
+        : (baseZoom - speedFactor * 0.20 - (focus.isNitroActive ? 0.04 : 0.0));
     cameraZoom += (targetZoom - cameraZoom) * (1.0 - math.exp(-safeDt * 4.0));
 
     if (shakeIntensity > 0) {

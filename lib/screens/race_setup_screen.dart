@@ -61,130 +61,139 @@ class _RaceSetupScreenState extends State<RaceSetupScreen> {
   Widget build(BuildContext context) {
     final selectedSpec = TrackCatalog.byId(_selectedTrackId);
     final selectedRecord = widget.progress.recordFor(_selectedTrackId);
+    final size = MediaQuery.of(context).size;
+    final isPortrait = size.height >= size.width;
+
+    final trackGrid = GridView.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: isPortrait ? 1 : 2,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 12,
+        childAspectRatio: isPortrait ? 3.2 : 1.55,
+      ),
+      itemCount: TrackCatalog.all.length,
+      itemBuilder: (context, index) {
+        final spec = TrackCatalog.all[index];
+        final selected = spec.id == _selectedTrackId;
+        final rec = widget.progress.recordFor(spec.id);
+        return _TrackCard(
+          spec: spec,
+          record: rec,
+          selected: selected,
+          onTap: () => setState(() => _selectedTrackId = spec.id),
+        );
+      },
+    );
+
+    final optionsPanel = Container(
+      padding: EdgeInsets.all(isPortrait ? 14 : 18),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              selectedSpec.name.toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${selectedSpec.location}  •  ${selectedSpec.cornerCount} corners',
+              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              selectedSpec.description,
+              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12, height: 1.35),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                _MiniStat(label: 'BEST LAP', value: formatRaceTime(selectedRecord.bestLap)),
+                const SizedBox(width: 10),
+                _MiniStat(label: 'BEST RACE', value: formatRaceTime(selectedRecord.bestRaceTime)),
+              ],
+            ),
+            const Divider(height: 18, color: AppTheme.border),
+            _OptionRow<int>(
+              label: 'LAPS',
+              values: const [2, 3, 5],
+              selected: _laps,
+              labelOf: (v) => '$v',
+              onChanged: (v) => setState(() => _laps = v),
+            ),
+            const SizedBox(height: 8),
+            _OptionRow<Difficulty>(
+              label: 'AI LEVEL',
+              values: Difficulty.values,
+              selected: _difficulty,
+              labelOf: (v) => v.label,
+              onChanged: (v) => setState(() => _difficulty = v),
+            ),
+            const SizedBox(height: 8),
+            _OptionRow<int>(
+              label: 'GRID SIZE',
+              values: const [4, 6],
+              selected: _totalRacers,
+              labelOf: (v) => '$v Cars',
+              onChanged: (v) => setState(() => _totalRacers = v),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              onPressed: _startRace,
+              icon: const Icon(Icons.play_arrow_rounded, size: 24),
+              label: const Text(
+                'START RACE',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.6,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.accentRed,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('SELECT CIRCUIT')),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
-          child: Row(
-            children: [
-              // Track grid.
-              Expanded(
-                flex: 6,
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1.55,
-                  ),
-                  itemCount: TrackCatalog.all.length,
-                  itemBuilder: (context, index) {
-                    final spec = TrackCatalog.all[index];
-                    final selected = spec.id == _selectedTrackId;
-                    final rec = widget.progress.recordFor(spec.id);
-                    return _TrackCard(
-                      spec: spec,
-                      record: rec,
-                      selected: selected,
-                      onTap: () => setState(() => _selectedTrackId = spec.id),
-                    );
-                  },
+          padding: EdgeInsets.fromLTRB(isPortrait ? 14 : 20, 6, isPortrait ? 14 : 20, 14),
+          child: isPortrait
+              ? Column(
+                  children: [
+                    Expanded(flex: 5, child: trackGrid),
+                    const SizedBox(height: 12),
+                    optionsPanel,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(flex: 6, child: trackGrid),
+                    const SizedBox(width: 18),
+                    Expanded(flex: 4, child: optionsPanel),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 18),
-              // Race options panel.
-              Expanded(
-                flex: 4,
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppTheme.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        selectedSpec.name.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${selectedSpec.location}  •  ${selectedSpec.cornerCount} corners',
-                        style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        selectedSpec.description,
-                        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12.5, height: 1.35),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          _MiniStat(label: 'BEST LAP', value: formatRaceTime(selectedRecord.bestLap)),
-                          const SizedBox(width: 12),
-                          _MiniStat(label: 'BEST RACE', value: formatRaceTime(selectedRecord.bestRaceTime)),
-                        ],
-                      ),
-                      const Divider(height: 22, color: AppTheme.border),
-                      _OptionRow<int>(
-                        label: 'LAPS',
-                        values: const [2, 3, 5],
-                        selected: _laps,
-                        labelOf: (v) => '$v',
-                        onChanged: (v) => setState(() => _laps = v),
-                      ),
-                      const SizedBox(height: 10),
-                      _OptionRow<Difficulty>(
-                        label: 'AI LEVEL',
-                        values: Difficulty.values,
-                        selected: _difficulty,
-                        labelOf: (v) => v.label,
-                        onChanged: (v) => setState(() => _difficulty = v),
-                      ),
-                      const SizedBox(height: 10),
-                      _OptionRow<int>(
-                        label: 'GRID SIZE',
-                        values: const [4, 6],
-                        selected: _totalRacers,
-                        labelOf: (v) => '$v Cars',
-                        onChanged: (v) => setState(() => _totalRacers = v),
-                      ),
-                      const Spacer(),
-                      ElevatedButton.icon(
-                        onPressed: _startRace,
-                        icon: const Icon(Icons.play_arrow_rounded, size: 24),
-                        label: const Text(
-                          'START RACE',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.6,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accentRed,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

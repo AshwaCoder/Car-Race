@@ -23,6 +23,14 @@ enum ControlMode {
   const ControlMode(this.label);
 }
 
+enum CameraMode {
+  chaseUp('Chase Cam'),
+  fixed('Fixed Map');
+
+  final String label;
+  const CameraMode(this.label);
+}
+
 /// Configuration for launching a race.
 class RaceConfig {
   final String trackId;

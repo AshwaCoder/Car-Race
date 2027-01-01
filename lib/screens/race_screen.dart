@@ -77,6 +77,7 @@ class _RaceScreenState extends State<RaceScreen>
     _data = widget.progress;
     _engine = RaceEngine(
       config: widget.config,
+      cameraMode: _data.cameraMode,
       callbacks: RaceCallbacks(
         onCountdownTick: (_) {
           HapticFeedback.selectionClick();
@@ -242,6 +243,20 @@ class _RaceScreenState extends State<RaceScreen>
     widget.onProgressChanged(next);
   }
 
+  void _toggleCameraMode() {
+    final nextMode = _data.cameraMode == CameraMode.chaseUp
+        ? CameraMode.fixed
+        : CameraMode.chaseUp;
+    _engine.cameraMode = nextMode;
+    if (nextMode == CameraMode.chaseUp) {
+      _engine.cameraHeading = _engine.playerCar.heading;
+    }
+    final next = _data.copyWith(cameraMode: nextMode);
+    widget.storage.save(next);
+    setState(() => _data = next);
+    widget.onProgressChanged(next);
+  }
+
   void _restartRace() {
     setState(() {
       _paused = false;
@@ -306,162 +321,169 @@ class _RaceScreenState extends State<RaceScreen>
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   child: Column(
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Position & Lap block.
-                          _HudCard(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                      // Top HUD bar (compact on portrait phones to avoid overflow).
+                      Builder(builder: (context) {
+                        final narrow = MediaQuery.of(context).size.width < 480;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Position & Lap block.
+                            Flexible(
+                              child: _HudCard(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Text(
-                                      'POS',
-                                      style: TextStyle(
-                                        color: AppTheme.textSecondary,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 1.2,
-                                      ),
-                                    ),
-                                    RichText(
-                                      text: TextSpan(
-                                        children: [
-                                          TextSpan(
-                                            text: ordinal(player.positionRank),
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 22,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                          TextSpan(
-                                            text: ' / ${_engine.cars.length}',
-                                            style: const TextStyle(
-                                              color: AppTheme.textSecondary,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 16),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'LAP',
-                                      style: TextStyle(
-                                        color: AppTheme.textSecondary,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 1.2,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${player.currentLap.clamp(1, widget.config.laps)} / ${widget.config.laps}',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Row(
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        for (final bit in const [1, 2, 4])
-                                          Container(
-                                            margin: const EdgeInsets.only(right: 3),
-                                            width: 10,
-                                            height: 3.5,
-                                            decoration: BoxDecoration(
-                                              borderRadius: BorderRadius.circular(2),
-                                              color: (player.checkpointMask & bit) != 0
-                                                  ? AppTheme.accentEmerald
-                                                  : Colors.white.withValues(alpha: 0.2),
+                                        const Text(
+                                          'POS',
+                                          style: TextStyle(
+                                            color: AppTheme.textSecondary,
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 1.0,
+                                          ),
+                                        ),
+                                        RichText(
+                                          text: TextSpan(
+                                            children: [
+                                              TextSpan(
+                                                text: ordinal(player.positionRank),
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: narrow ? 18 : 22,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                              TextSpan(
+                                                text: '/${_engine.cars.length}',
+                                                style: TextStyle(
+                                                  color: AppTheme.textSecondary,
+                                                  fontSize: narrow ? 11 : 13,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(width: narrow ? 10 : 16),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'LAP',
+                                          style: TextStyle(
+                                            color: AppTheme.textSecondary,
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 1.0,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${player.currentLap.clamp(1, widget.config.laps)}/${widget.config.laps}',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: narrow ? 17 : 20,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Row(
+                                          children: [
+                                            for (final bit in const [1, 2, 4])
+                                              Container(
+                                                margin: const EdgeInsets.only(right: 2.5),
+                                                width: narrow ? 8 : 10,
+                                                height: 3.5,
+                                                decoration: BoxDecoration(
+                                                  borderRadius: BorderRadius.circular(2),
+                                                  color: (player.checkpointMask & bit) != 0
+                                                      ? AppTheme.accentEmerald
+                                                      : Colors.white.withValues(alpha: 0.2),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(width: narrow ? 10 : 16),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'TIME',
+                                          style: TextStyle(
+                                            color: AppTheme.textSecondary,
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 1.0,
+                                          ),
+                                        ),
+                                        Text(
+                                          formatRaceTime(_engine.raceTime),
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: narrow ? 13 : 15,
+                                            fontWeight: FontWeight.w800,
+                                            fontFeatures: const [FontFeature.tabularFigures()],
+                                          ),
+                                        ),
+                                        if (player.bestLapTime > 0)
+                                          Text(
+                                            'B ${formatRaceTime(player.bestLapTime)}',
+                                            style: const TextStyle(
+                                              color: AppTheme.accentEmerald,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                              fontFeatures: [FontFeature.tabularFigures()],
                                             ),
                                           ),
                                       ],
                                     ),
                                   ],
                                 ),
-                                const SizedBox(width: 16),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            // Minimap + quick actions.
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: narrow ? 78 : 112,
+                                  height: narrow ? 56 : 74,
+                                  child: CustomPaint(
+                                    painter: MinimapPainter(
+                                      track: _engine.track,
+                                      cars: _engine.cars,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
                                 Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'TIME',
-                                      style: TextStyle(
-                                        color: AppTheme.textSecondary,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 1.2,
-                                      ),
+                                    _HudIconButton(
+                                      icon: _data.soundMuted
+                                          ? Icons.volume_off_rounded
+                                          : Icons.volume_up_rounded,
+                                      onTap: _toggleMute,
                                     ),
-                                    Text(
-                                      formatRaceTime(_engine.raceTime),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        fontFeatures: [FontFeature.tabularFigures()],
-                                      ),
+                                    const SizedBox(height: 6),
+                                    _HudIconButton(
+                                      icon: Icons.pause_rounded,
+                                      onTap: _togglePause,
                                     ),
-                                    if (player.bestLapTime > 0)
-                                      Text(
-                                        'BEST ${formatRaceTime(player.bestLapTime)}',
-                                        style: const TextStyle(
-                                          color: AppTheme.accentEmerald,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          fontFeatures: [FontFeature.tabularFigures()],
-                                        ),
-                                      ),
                                   ],
                                 ),
                               ],
                             ),
-                          ),
-                          const Spacer(),
-                          // Minimap + quick actions.
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(
-                                width: 112,
-                                height: 74,
-                                child: CustomPaint(
-                                  painter: MinimapPainter(
-                                    track: _engine.track,
-                                    cars: _engine.cars,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                children: [
-                                  _HudIconButton(
-                                    icon: _data.soundMuted
-                                        ? Icons.volume_off_rounded
-                                        : Icons.volume_up_rounded,
-                                    onTap: _toggleMute,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  _HudIconButton(
-                                    icon: Icons.pause_rounded,
-                                    onTap: _togglePause,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                          ],
+                        );
+                      }),
 
                       // Wrong-way warning.
                       if (player.isWrongWay && _engine.phase == RacePhase.racing)
@@ -491,222 +513,256 @@ class _RaceScreenState extends State<RaceScreen>
 
                       const Spacer(),
 
-                      // Bottom telemetry + controls.
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          // Left steering controls (touch pads or tilt badge).
-                          if (_data.controlMode == ControlMode.tilt && _isMobileTouchPlatform)
-                            _HudCard(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.screen_rotation_rounded, size: 18, color: AppTheme.accentAmber),
-                                  const SizedBox(width: 6),
-                                  const Text(
-                                    'TILT',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  InkWell(
-                                    onTap: _tilt.calibrate,
-                                    child: const Text(
-                                      'ZERO',
-                                      style: TextStyle(
-                                        color: AppTheme.accentSky,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else if (showTouchControls)
-                            Row(
-                              children: [
-                                _DrivePad(
-                                  icon: Icons.chevron_left_rounded,
-                                  active: _touchLeft,
-                                  onChanged: (v) => setState(() => _touchLeft = v),
-                                ),
-                                const SizedBox(width: 10),
-                                _DrivePad(
-                                  icon: Icons.chevron_right_rounded,
-                                  active: _touchRight,
-                                  onChanged: (v) => setState(() => _touchRight = v),
-                                ),
-                              ],
-                            )
-                          else
-                            _HudCard(
-                              child: const Text(
-                                'WASD / Arrows  •  Shift Drift  •  Space Nitro',
-                                style: TextStyle(
-                                  color: AppTheme.textSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
+                      // Bottom telemetry + controls (stacked on portrait so thumbs never overlap HUD).
+                      Builder(builder: (context) {
+                        final isPortrait =
+                            MediaQuery.of(context).size.height >= MediaQuery.of(context).size.width;
 
-                          const Spacer(),
-
-                          // Center-right Speedometer + Arc Gauge + Nitro bar.
-                          _HudCard(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 68,
-                                  height: 44,
-                                  child: CustomPaint(
-                                    painter: _SpeedArcPainter(
-                                      ratio: (player.speed / (player.spec.maxSpeed * 1.15)).clamp(0.0, 1.0),
-                                      isBoost: player.isNitroActive || player.miniTurboRemaining > 0,
-                                    ),
-                                    child: Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(bottom: 1),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              '${player.speedKmh.toInt()}',
-                                              style: TextStyle(
-                                                color: player.isNitroActive
-                                                    ? AppTheme.accentSky
-                                                    : (player.miniTurboRemaining > 0
-                                                        ? AppTheme.accentAmber
-                                                        : Colors.white),
-                                                fontSize: 21,
-                                                fontWeight: FontWeight.w900,
-                                                height: 1.0,
-                                                fontFeatures: const [FontFeature.tabularFigures()],
-                                              ),
-                                            ),
-                                            const Text(
-                                              'KM/H',
-                                              style: TextStyle(
-                                                color: AppTheme.textSecondary,
-                                                fontSize: 8,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: 1.0,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                        final steeringWidget = (_data.controlMode == ControlMode.tilt &&
+                                _isMobileTouchPlatform)
+                            ? _HudCard(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          player.isNitroActive ? 'NITRO!' : 'NITRO',
-                                          style: TextStyle(
-                                            color: player.nitro >= 0.25
-                                                ? AppTheme.accentSky
-                                                : AppTheme.textSecondary,
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 1.1,
-                                          ),
-                                        ),
-                                        if (player.isDrafting) ...[
-                                          const SizedBox(width: 6),
-                                          const Text(
-                                            'DRAFT',
-                                            style: TextStyle(
-                                              color: AppTheme.accentAmber,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ] else if (player.isDrifting) ...[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            player.driftTier >= 2 ? 'DRIFT II' : 'DRIFT',
-                                            style: TextStyle(
-                                              color: player.driftTier >= 2
-                                                  ? AppTheme.accentSky
-                                                  : AppTheme.accentAmber,
-                                              fontSize: 9,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
+                                    const Icon(Icons.screen_rotation_rounded,
+                                        size: 18, color: AppTheme.accentAmber),
+                                    const SizedBox(width: 6),
+                                    const Text(
+                                      'TILT',
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                                     ),
-                                    const SizedBox(height: 4),
-                                    SizedBox(
-                                      width: 90,
-                                      height: 10,
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(5),
-                                        child: LinearProgressIndicator(
-                                          value: player.nitro,
-                                          backgroundColor: Colors.black38,
-                                          valueColor: AlwaysStoppedAnimation<Color>(
-                                            player.isNitroActive
-                                                ? const Color(0xFFFDE047)
-                                                : AppTheme.accentSky,
-                                          ),
+                                    const SizedBox(width: 8),
+                                    InkWell(
+                                      onTap: _tilt.calibrate,
+                                      child: const Text(
+                                        'ZERO',
+                                        style: TextStyle(
+                                          color: AppTheme.accentSky,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w900,
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ],
-                            ),
-                          ),
+                              )
+                            : (showTouchControls
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _DrivePad(
+                                        icon: Icons.chevron_left_rounded,
+                                        size: isPortrait ? 68 : 64,
+                                        active: _touchLeft,
+                                        onChanged: (v) => setState(() => _touchLeft = v),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      _DrivePad(
+                                        icon: Icons.chevron_right_rounded,
+                                        size: isPortrait ? 68 : 64,
+                                        active: _touchRight,
+                                        onChanged: (v) => setState(() => _touchRight = v),
+                                      ),
+                                    ],
+                                  )
+                                : const _HudCard(
+                                    child: Text(
+                                      'WASD / Arrows  •  Shift Drift  •  Space Nitro',
+                                      style: TextStyle(
+                                        color: AppTheme.textSecondary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ));
 
-                          if (showTouchControls) ...[
-                            const SizedBox(width: 12),
-                            // Right pedals: Nitro, Drift/Brake, Gas.
-                            Row(
-                              children: [
-                                _DrivePad(
-                                  icon: Icons.bolt_rounded,
-                                  label: 'NOS',
-                                  color: AppTheme.accentSky,
-                                  size: 56,
-                                  active: _touchNitro,
-                                  onChanged: (v) => setState(() => _touchNitro = v),
+                        final telemetryCard = _HudCard(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 68,
+                                height: 44,
+                                child: CustomPaint(
+                                  painter: _SpeedArcPainter(
+                                    ratio: (player.speed / (player.spec.maxSpeed * 1.15))
+                                        .clamp(0.0, 1.0),
+                                    isBoost:
+                                        player.isNitroActive || player.miniTurboRemaining > 0,
+                                  ),
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 1),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '${player.speedKmh.toInt()}',
+                                            style: TextStyle(
+                                              color: player.isNitroActive
+                                                  ? AppTheme.accentSky
+                                                  : (player.miniTurboRemaining > 0
+                                                      ? AppTheme.accentAmber
+                                                      : Colors.white),
+                                              fontSize: 21,
+                                              fontWeight: FontWeight.w900,
+                                              height: 1.0,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures()
+                                              ],
+                                            ),
+                                          ),
+                                          const Text(
+                                            'KM/H',
+                                            style: TextStyle(
+                                              color: AppTheme.textSecondary,
+                                              fontSize: 8,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 1.0,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                const SizedBox(width: 8),
-                                _DrivePad(
-                                  icon: Icons.stop_rounded,
-                                  label: 'DRF',
-                                  color: AppTheme.accentAmber,
-                                  size: 56,
-                                  active: _touchBrake || _touchDrift,
-                                  onChanged: (v) => setState(() {
-                                    _touchBrake = v;
-                                    _touchDrift = v;
-                                  }),
-                                ),
-                                const SizedBox(width: 8),
-                                _DrivePad(
-                                  icon: Icons.arrow_upward_rounded,
-                                  label: 'GAS',
-                                  color: AppTheme.accentEmerald,
-                                  size: 66,
-                                  active: _touchGas,
-                                  onChanged: (v) => setState(() => _touchGas = v),
-                                ),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        player.isNitroActive ? 'NITRO!' : 'NITRO',
+                                        style: TextStyle(
+                                          color: player.nitro >= 0.25
+                                              ? AppTheme.accentSky
+                                              : AppTheme.textSecondary,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.1,
+                                        ),
+                                      ),
+                                      if (player.isDrafting) ...[
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'DRAFT',
+                                          style: TextStyle(
+                                            color: AppTheme.accentAmber,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ] else if (player.isDrifting) ...[
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          player.driftTier >= 2 ? 'DRIFT II' : 'DRIFT',
+                                          style: TextStyle(
+                                            color: player.driftTier >= 2
+                                                ? AppTheme.accentSky
+                                                : AppTheme.accentAmber,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SizedBox(
+                                    width: 90,
+                                    height: 10,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(5),
+                                      child: LinearProgressIndicator(
+                                        value: player.nitro,
+                                        backgroundColor: Colors.black38,
+                                        valueColor: AlwaysStoppedAnimation<Color>(
+                                          player.isNitroActive
+                                              ? const Color(0xFFFDE047)
+                                              : AppTheme.accentSky,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+
+                        final pedalsWidget = showTouchControls
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _DrivePad(
+                                    icon: Icons.bolt_rounded,
+                                    label: 'NOS',
+                                    color: AppTheme.accentSky,
+                                    size: isPortrait ? 52 : 56,
+                                    active: _touchNitro,
+                                    onChanged: (v) => setState(() => _touchNitro = v),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  _DrivePad(
+                                    icon: Icons.stop_rounded,
+                                    label: 'DRF',
+                                    color: AppTheme.accentAmber,
+                                    size: isPortrait ? 52 : 56,
+                                    active: _touchBrake || _touchDrift,
+                                    onChanged: (v) => setState(() {
+                                      _touchBrake = v;
+                                      _touchDrift = v;
+                                    }),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  _DrivePad(
+                                    icon: Icons.arrow_upward_rounded,
+                                    label: 'GAS',
+                                    color: AppTheme.accentEmerald,
+                                    size: isPortrait ? 64 : 66,
+                                    active: _touchGas,
+                                    onChanged: (v) => setState(() => _touchGas = v),
+                                  ),
+                                ],
+                              )
+                            : null;
+
+                        if (isPortrait) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              telemetryCard,
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  steeringWidget,
+                                  if (pedalsWidget != null) pedalsWidget,
+                                ],
+                              ),
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            steeringWidget,
+                            const Spacer(),
+                            telemetryCard,
+                            if (pedalsWidget != null) ...[
+                              const SizedBox(width: 12),
+                              pedalsWidget,
+                            ],
                           ],
-                        ],
-                      ),
+                        );
+                      }),
                     ],
                   ),
                 ),
@@ -772,11 +828,12 @@ class _RaceScreenState extends State<RaceScreen>
   }
 
   Widget _buildPauseOverlay() {
+    final screenW = MediaQuery.of(context).size.width;
     return Container(
       color: Colors.black.withValues(alpha: 0.65),
       child: Center(
         child: Container(
-          width: 340,
+          width: math.min(340, screenW - 32),
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
             color: AppTheme.surface,
@@ -797,7 +854,23 @@ class _RaceScreenState extends State<RaceScreen>
                   letterSpacing: 2.0,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Camera', style: TextStyle(fontWeight: FontWeight.w700)),
+                  TextButton.icon(
+                    onPressed: _toggleCameraMode,
+                    icon: Icon(
+                      _data.cameraMode == CameraMode.chaseUp
+                          ? Icons.navigation_rounded
+                          : Icons.map_rounded,
+                      size: 18,
+                    ),
+                    label: Text(_data.cameraMode.label),
+                  ),
+                ],
+              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -862,6 +935,7 @@ class _RaceScreenState extends State<RaceScreen>
   }
 
   Widget _buildResultsOverlay(RaceResult result) {
+    final screenW = MediaQuery.of(context).size.width;
     final p = result.playerStanding;
     final accent = p.position == 1
         ? AppTheme.accentAmber
@@ -871,8 +945,8 @@ class _RaceScreenState extends State<RaceScreen>
       color: Colors.black.withValues(alpha: 0.72),
       child: Center(
         child: Container(
-          width: 480,
-          padding: const EdgeInsets.all(22),
+          width: math.min(480.0, screenW - 24),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppTheme.surface,
             borderRadius: BorderRadius.circular(22),

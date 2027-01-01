@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:sensors_plus/sensors_plus.dart';
 
-/// Optional landscape accelerometer tilt steering service.
+/// Optional portrait accelerometer tilt steering service.
 /// Gracefully becomes a no-op on desktop/web/emulators without sensors.
 class TiltService {
   StreamSubscription<AccelerometerEvent>? _sub;
   double _filteredSteer = 0;
   double _sensitivity = 1.0;
-  double _neutralY = 0.0;
-  double _latestRawY = 0.0;
+  double _neutralX = 0.0;
+  double _latestRawX = 0.0;
   bool _running = false;
 
   double get steerValue => _filteredSteer;
@@ -24,9 +24,9 @@ class TiltService {
         samplingPeriod: const Duration(milliseconds: 20),
       ).listen(
         (event) {
-          // In sensorLandscape orientation, event.y maps to left/right tilt.
-          _latestRawY = event.y;
-          final adjusted = (event.y - _neutralY) / (4.2 / _sensitivity.clamp(0.5, 2.0));
+          // In portrait orientation, tilting left raises +X and right lowers -X.
+          _latestRawX = event.x;
+          final adjusted = -(event.x - _neutralX) / (4.2 / _sensitivity.clamp(0.5, 2.0));
           final clamped = adjusted.clamp(-1.0, 1.0);
           final deadzone = clamped.abs() < 0.08 ? 0.0 : clamped;
           _filteredSteer += (deadzone - _filteredSteer) * 0.28;
@@ -45,7 +45,7 @@ class TiltService {
   }
 
   void calibrate() {
-    _neutralY = _latestRawY;
+    _neutralX = _latestRawX;
   }
 
   void stop() {

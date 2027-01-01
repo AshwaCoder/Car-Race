@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../game/race_engine.dart';
 import '../game/track_geometry.dart';
+import '../models/game_state.dart';
 import 'car_painter.dart';
 
 /// Full-world layered CustomPainter for the live racing circuit.
@@ -28,10 +29,16 @@ class TrackRenderer extends CustomPainter {
     final rng = math.Random((repaintTick * 1000).toInt());
     final shakeX = engine.shakeIntensity > 0 ? (rng.nextDouble() - 0.5) * 2 * engine.shakeIntensity : 0.0;
     final shakeY = engine.shakeIntensity > 0 ? (rng.nextDouble() - 0.5) * 2 * engine.shakeIntensity : 0.0;
+    final isChaseUp = engine.cameraMode == CameraMode.chaseUp;
+    final camRotation = isChaseUp ? -(engine.cameraHeading + math.pi * 0.5) : 0.0;
+    final anchorY = isChaseUp ? size.height * 0.66 : size.height * 0.5;
 
     canvas.save();
-    canvas.translate(size.width * 0.5 + shakeX, size.height * 0.5 + shakeY);
+    canvas.translate(size.width * 0.5 + shakeX, anchorY + shakeY);
     canvas.scale(engine.cameraZoom);
+    if (isChaseUp) {
+      canvas.rotate(camRotation);
+    }
     canvas.translate(-engine.cameraPos.dx, -engine.cameraPos.dy);
 
     // Subtle striped mowing/terrain texture across world bounds.
@@ -189,9 +196,18 @@ class TrackRenderer extends CustomPainter {
       );
       canvas.restore();
 
-      // Subtle floating position tag on nearby AI cars.
-      if (!engine.demoMode && !car.isPlayer && (car.position - engine.playerCar.position).distance < 480) {
-        _drawMiniTag(canvas, car.position + const Offset(0, -34), car.name, Colors.white70);
+      // Subtle floating position tag on nearby AI cars (kept upright in chaseUp mode).
+      if (!engine.demoMode && !car.isPlayer && (car.position - engine.playerCar.position).distance < 520) {
+        final offsetWorld = isChaseUp
+            ? Offset(math.sin(camRotation) * 34, -math.cos(camRotation) * 34)
+            : const Offset(0, -34);
+        _drawMiniTag(
+          canvas,
+          car.position + offsetWorld,
+          car.name,
+          Colors.white70,
+          counterRotation: isChaseUp ? -camRotation : 0.0,
+        );
       }
     }
 
@@ -271,8 +287,8 @@ class TrackRenderer extends CustomPainter {
     final b = track.bounds;
     final paint = Paint()..color = stripeColor.withValues(alpha: 0.32);
     const band = 140.0;
-    for (double x = b.left - 400; x < b.right + 400; x += band * 2) {
-      canvas.drawRect(Rect.fromLTRB(x, b.top - 400, x + band, b.bottom + 400), paint);
+    for (double x = b.left - 900; x < b.right + 900; x += band * 2) {
+      canvas.drawRect(Rect.fromLTRB(x, b.top - 900, x + band, b.bottom + 900), paint);
     }
   }
 

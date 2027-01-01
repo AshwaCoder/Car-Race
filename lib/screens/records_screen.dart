@@ -13,61 +13,78 @@ class RecordsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final isPortrait = size.height >= size.width;
+    final tiles = [
+      _CareerTile(
+        icon: Icons.flag_rounded,
+        label: 'RACES',
+        value: '${progress.totalRaces}',
+        color: AppTheme.accentSky,
+      ),
+      _CareerTile(
+        icon: Icons.looks_one_rounded,
+        label: 'WINS',
+        value: '${progress.totalWins}',
+        color: AppTheme.accentEmerald,
+      ),
+      _CareerTile(
+        icon: Icons.workspace_premium_rounded,
+        label: 'PODIUMS',
+        value: '${progress.totalPodiums}',
+        color: AppTheme.accentAmber,
+      ),
+      _CareerTile(
+        icon: Icons.emoji_events_rounded,
+        label: 'CHAMPS',
+        value: '${progress.championshipWins}',
+        color: AppTheme.accentRed,
+      ),
+      _CareerTile(
+        icon: Icons.air_rounded,
+        label: 'DRIFT',
+        value: '${progress.totalDriftMeters.round()}m',
+        color: const Color(0xFF94A3B8),
+      ),
+    ];
+
     return Scaffold(
       appBar: AppBar(title: const Text('RECORDS & TROPHIES')),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+          padding: EdgeInsets.fromLTRB(isPortrait ? 14 : 20, 6, isPortrait ? 14 : 20, 14),
           child: Column(
             children: [
               // Career overview strip.
-              Row(
-                children: [
-                  _CareerTile(
-                    icon: Icons.flag_rounded,
-                    label: 'RACES',
-                    value: '${progress.totalRaces}',
-                    color: AppTheme.accentSky,
-                  ),
-                  const SizedBox(width: 10),
-                  _CareerTile(
-                    icon: Icons.looks_one_rounded,
-                    label: 'WINS',
-                    value: '${progress.totalWins}',
-                    color: AppTheme.accentEmerald,
-                  ),
-                  const SizedBox(width: 10),
-                  _CareerTile(
-                    icon: Icons.workspace_premium_rounded,
-                    label: 'PODIUMS',
-                    value: '${progress.totalPodiums}',
-                    color: AppTheme.accentAmber,
-                  ),
-                  const SizedBox(width: 10),
-                  _CareerTile(
-                    icon: Icons.emoji_events_rounded,
-                    label: 'CHAMPIONSHIPS',
-                    value: '${progress.championshipWins}',
-                    color: AppTheme.accentRed,
-                  ),
-                  const SizedBox(width: 10),
-                  _CareerTile(
-                    icon: Icons.air_rounded,
-                    label: 'DRIFT METERS',
-                    value: '${progress.totalDriftMeters.round()}m',
-                    color: const Color(0xFF94A3B8),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+              if (isPortrait)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: tiles
+                      .map((t) => SizedBox(
+                            width: (size.width - 28 - 16) / 3,
+                            child: t,
+                          ))
+                      .toList(),
+                )
+              else
+                Row(
+                  children: [
+                    for (int i = 0; i < tiles.length; i++) ...[
+                      Expanded(child: tiles[i]),
+                      if (i < tiles.length - 1) const SizedBox(width: 10),
+                    ],
+                  ],
+                ),
+              const SizedBox(height: 14),
               // Per-track records grid.
               Expanded(
                 child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: isPortrait ? 1 : 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 2.35,
+                    childAspectRatio: isPortrait ? 2.75 : 2.35,
                   ),
                   itemCount: TrackCatalog.all.length,
                   itemBuilder: (context, idx) {
@@ -84,7 +101,7 @@ class RecordsScreen extends StatelessWidget {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 96,
+                            width: 92,
                             height: double.infinity,
                             child: CustomPaint(
                               painter: MinimapPainter(
@@ -110,7 +127,7 @@ class RecordsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 6),
                                 Wrap(
-                                  spacing: 16,
+                                  spacing: 14,
                                   runSpacing: 4,
                                   children: [
                                     _RecVal('BEST LAP', formatRaceTime(rec.bestLap)),
@@ -151,13 +168,12 @@ class _CareerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.border),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.border),
         ),
         child: Row(
           children: [
@@ -191,8 +207,7 @@ class _CareerTile extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 
