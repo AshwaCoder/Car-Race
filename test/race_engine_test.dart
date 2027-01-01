@@ -63,25 +63,47 @@ void main() {
       final engine = RaceEngine(
         config: const RaceConfig(trackId: 'sunstone', playerCarId: 'apex_gt', laps: 2),
       );
-      // Skip countdown.
+      // Skip countdown and clear AI ahead on the main straight.
       engine.phase = RacePhase.racing;
       engine.countdownTimer = 0;
+      final startSample = engine.track.sampleAtDistance(0);
+      engine.cars.removeWhere((c) => !c.isPlayer);
+      engine.playerCar
+        ..position = startSample.position
+        ..heading = startSample.tangent.direction
+        ..velocity = Offset.zero;
 
-      // Accelerate straight.
-      for (int i = 0; i < 90; i++) {
+      // Accelerate straight for 0.8s (stays cleanly on asphalt).
+      for (int i = 0; i < 50; i++) {
         engine.step(0.016, const CarInput(throttle: 1.0));
       }
-      final straightSpeed = engine.playerCar.speed;
-      expect(straightSpeed, greaterThan(220));
+      final baseSpeed = engine.playerCar.speed;
+      expect(baseSpeed, greaterThan(180));
 
-      // Trigger nitro.
-      engine.playerCar.nitro = 0.8;
+      // Trigger nitro and verify boost accelerates significantly faster.
+      final savedPos = engine.playerCar.position;
+      final savedVel = engine.playerCar.velocity;
+      final savedHeading = engine.playerCar.heading;
+
+      // Baseline: 0.5s more without nitro.
+      for (int i = 0; i < 30; i++) {
+        engine.step(0.016, const CarInput(throttle: 1.0));
+      }
+      final noNitroSpeed = engine.playerCar.speed;
+
+      // Nitro run: same starting state with nitro active.
+      engine.playerCar
+        ..position = savedPos
+        ..velocity = savedVel
+        ..heading = savedHeading
+        ..nitro = 0.85
+        ..isNitroActive = false;
       engine.step(0.016, const CarInput(throttle: 1.0, nitro: true));
       expect(engine.playerCar.isNitroActive, isTrue);
-      for (int i = 0; i < 60; i++) {
+      for (int i = 0; i < 30; i++) {
         engine.step(0.016, const CarInput(throttle: 1.0));
       }
-      expect(engine.playerCar.speed, greaterThan(straightSpeed));
+      expect(engine.playerCar.speed, greaterThan(noNitroSpeed));
 
       // Hard steer + drift keeps car inside barrier boundary.
       for (int i = 0; i < 100; i++) {
