@@ -42,6 +42,9 @@ class RaceCar {
   double nitro = 0.65; // 0..1
   bool isNitroActive = false;
   double nitroRemaining = 0;
+  double miniTurboRemaining = 0;
+  double miniTurboPower = 1.0;
+  bool isDrafting = false;
   bool isDrifting = false;
   double driftCharge = 0; // accumulates during slide, boosts nitro
   int driftTier = 0; // 0 = none, 1 = orange, 2 = cyan
@@ -52,8 +55,10 @@ class RaceCar {
   bool isBraking = false;
   bool isWrongWay = false;
   double hitCooldown = 0;
+  double hitFlash = 0;
   Offset? lastRearLeft;
   Offset? lastRearRight;
+  final int carNumber;
 
   // Progress & lap tracking
   int hintSampleIndex = 0;
@@ -81,6 +86,7 @@ class RaceCar {
     required this.isPlayer,
     required this.position,
     required this.heading,
+    this.carNumber = 1,
     this.aiPreferredOffset = 0,
     this.aiSkillMultiplier = 1.0,
     this.aiAggression = 0.5,

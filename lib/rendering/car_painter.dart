@@ -12,6 +12,9 @@ void drawTopDownCar(
   double steerAngle = 0,
   bool isBraking = false,
   bool isNitroActive = false,
+  int miniTurboTier = 0, // 0 = off, 1 = amber, 2 = cyan
+  bool hitFlash = false,
+  int? carNumber,
   bool headlightsOn = false,
   bool showShadow = true,
 }) {
@@ -24,8 +27,8 @@ void drawTopDownCar(
   if (headlightsOn) {
     final conePath = Path()
       ..moveTo(halfL - 2, -halfW * 0.58)
-      ..lineTo(halfL + 150, -70)
-      ..lineTo(halfL + 150, 70)
+      ..lineTo(halfL + 165, -78)
+      ..lineTo(halfL + 165, 78)
       ..lineTo(halfL - 2, halfW * 0.58)
       ..close();
     final conePaint = Paint()
@@ -33,18 +36,18 @@ void drawTopDownCar(
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
         colors: [
-          const Color(0xFFFFF8DC).withValues(alpha: 0.30),
+          const Color(0xFFFFF8DC).withValues(alpha: 0.34),
           const Color(0xFFFFF8DC).withValues(alpha: 0.0),
         ],
-      ).createShader(Rect.fromLTWH(halfL - 2, -70, 152, 140));
+      ).createShader(Rect.fromLTWH(halfL - 2, -78, 168, 156));
     canvas.drawPath(conePath, conePaint);
   }
 
   // Drop shadow offset south-east for crisp altitude feel.
   if (showShadow) {
     final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.34)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
+      ..color = Colors.black.withValues(alpha: 0.36)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.2);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(center: const Offset(2.5, 4.0), width: l * 0.96, height: w * 0.96),
@@ -90,13 +93,56 @@ void drawTopDownCar(
     _drawGtBody(canvas, l, w, spec.hasLargeWing, livery);
   }
 
+  // Subtle metallic specular sheen across body.
+  canvas.drawLine(
+    Offset(-halfL * 0.48, -halfW * 0.56),
+    Offset(halfL * 0.52, -halfW * 0.56),
+    Paint()
+      ..color = Colors.white.withValues(alpha: 0.22)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round,
+  );
+
+  // Brief white impact flash on hard bump.
+  if (hitFlash) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: l, height: w),
+        const Radius.circular(7),
+      ),
+      Paint()..color = Colors.white.withValues(alpha: 0.48),
+    );
+  }
+
+  // Optional racing number decal on roof/nose.
+  if (carNumber != null && !spec.isOpenWheel) {
+    final cx = -halfL * 0.14;
+    canvas.drawCircle(
+      Offset(cx, 0),
+      5.2,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '$carNumber',
+        style: const TextStyle(
+          color: Color(0xFF0F172A),
+          fontSize: 6.4,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(cx - tp.width * 0.5, -tp.height * 0.5));
+  }
+
   // Brake lights glow when braking.
   if (isBraking) {
     final glow = Paint()
-      ..color = const Color(0xFFFF1E1E).withValues(alpha: 0.72)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-    canvas.drawCircle(Offset(-halfL + 1, -halfW * 0.55), 5.0, glow);
-    canvas.drawCircle(Offset(-halfL + 1, halfW * 0.55), 5.0, glow);
+      ..color = const Color(0xFFFF1E1E).withValues(alpha: 0.78)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5);
+    canvas.drawCircle(Offset(-halfL + 1, -halfW * 0.55), 5.2, glow);
+    canvas.drawCircle(Offset(-halfL + 1, halfW * 0.55), 5.2, glow);
   }
 
   // Bright tail lamps.
@@ -135,22 +181,25 @@ void drawTopDownCar(
     headPaint,
   );
 
-  // Live nitro flames from rear exhaust.
-  if (isNitroActive) {
-    final flamePaintOuter = Paint()..color = const Color(0xFF38BDF8);
+  // Live nitro / mini-turbo exhaust flames from rear pipes.
+  if (isNitroActive || miniTurboTier > 0) {
+    final isCyan = isNitroActive || miniTurboTier == 2;
+    final flameLen = isNitroActive ? 17.5 : (miniTurboTier == 2 ? 13.5 : 9.5);
+    final flamePaintOuter = Paint()
+      ..color = isCyan ? const Color(0xFF38BDF8) : const Color(0xFFF59E0B);
     final flamePaintInner = Paint()..color = const Color(0xFFFDE047);
     final flameY = spec.isOpenWheel ? 3.5 : 5.5;
     for (final side in const [-1.0, 1.0]) {
       final path = Path()
         ..moveTo(-halfL, side * flameY - 2.6)
-        ..lineTo(-halfL - 16, side * flameY)
+        ..lineTo(-halfL - flameLen, side * flameY)
         ..lineTo(-halfL, side * flameY + 2.6)
         ..close();
       canvas.drawPath(path, flamePaintOuter);
 
       final inner = Path()
         ..moveTo(-halfL, side * flameY - 1.4)
-        ..lineTo(-halfL - 9, side * flameY)
+        ..lineTo(-halfL - flameLen * 0.56, side * flameY)
         ..lineTo(-halfL, side * flameY + 1.4)
         ..close();
       canvas.drawPath(inner, flamePaintInner);

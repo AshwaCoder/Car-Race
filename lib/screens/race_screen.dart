@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -76,12 +78,39 @@ class _RaceScreenState extends State<RaceScreen>
     _engine = RaceEngine(
       config: widget.config,
       callbacks: RaceCallbacks(
-        onCountdownTick: (_) => widget.audio.playCountdownBeep(),
-        onRaceGo: () => widget.audio.playCountdownGo(),
-        onPlayerLap: (_, __) => widget.audio.playLap(),
-        onPlayerNitro: () => widget.audio.playNitro(),
-        onPlayerBump: (intensity) => widget.audio.playBump(intensity),
+        onCountdownTick: (_) {
+          HapticFeedback.selectionClick();
+          widget.audio.playCountdownBeep();
+        },
+        onRaceGo: () {
+          HapticFeedback.mediumImpact();
+          widget.audio.playCountdownGo();
+        },
+        onPlayerLap: (_, __) {
+          HapticFeedback.lightImpact();
+          widget.audio.playLap();
+        },
+        onPlayerNitro: () {
+          HapticFeedback.mediumImpact();
+          widget.audio.playNitro();
+        },
+        onPlayerMiniTurbo: (tier) {
+          if (tier >= 2) {
+            HapticFeedback.mediumImpact();
+          } else {
+            HapticFeedback.lightImpact();
+          }
+        },
+        onPlayerBump: (intensity) {
+          if (intensity > 0.5) {
+            HapticFeedback.heavyImpact();
+          } else {
+            HapticFeedback.lightImpact();
+          }
+          widget.audio.playBump(intensity);
+        },
         onPlayerFinish: (_) {
+          HapticFeedback.heavyImpact();
           widget.audio.playFinish();
           _saveRaceOutcome();
         },
@@ -342,6 +371,23 @@ class _RaceScreenState extends State<RaceScreen>
                                         fontWeight: FontWeight.w900,
                                       ),
                                     ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: [
+                                        for (final bit in const [1, 2, 4])
+                                          Container(
+                                            margin: const EdgeInsets.only(right: 3),
+                                            width: 10,
+                                            height: 3.5,
+                                            decoration: BoxDecoration(
+                                              borderRadius: BorderRadius.circular(2),
+                                              color: (player.checkpointMask & bit) != 0
+                                                  ? AppTheme.accentEmerald
+                                                  : Colors.white.withValues(alpha: 0.2),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ],
                                 ),
                                 const SizedBox(width: 16),
@@ -366,6 +412,16 @@ class _RaceScreenState extends State<RaceScreen>
                                         fontFeatures: [FontFeature.tabularFigures()],
                                       ),
                                     ),
+                                    if (player.bestLapTime > 0)
+                                      Text(
+                                        'BEST ${formatRaceTime(player.bestLapTime)}',
+                                        style: const TextStyle(
+                                          color: AppTheme.accentEmerald,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          fontFeatures: [FontFeature.tabularFigures()],
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ],
@@ -496,55 +552,102 @@ class _RaceScreenState extends State<RaceScreen>
 
                           const Spacer(),
 
-                          // Center-right Speedometer + Nitro gauge.
+                          // Center-right Speedometer + Arc Gauge + Nitro bar.
                           _HudCard(
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '${player.speedKmh.toInt()}',
-                                      style: TextStyle(
-                                        color: player.isNitroActive ? AppTheme.accentSky : Colors.white,
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w900,
-                                        height: 1.0,
-                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                SizedBox(
+                                  width: 68,
+                                  height: 44,
+                                  child: CustomPaint(
+                                    painter: _SpeedArcPainter(
+                                      ratio: (player.speed / (player.spec.maxSpeed * 1.15)).clamp(0.0, 1.0),
+                                      isBoost: player.isNitroActive || player.miniTurboRemaining > 0,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(bottom: 1),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '${player.speedKmh.toInt()}',
+                                              style: TextStyle(
+                                                color: player.isNitroActive
+                                                    ? AppTheme.accentSky
+                                                    : (player.miniTurboRemaining > 0
+                                                        ? AppTheme.accentAmber
+                                                        : Colors.white),
+                                                fontSize: 21,
+                                                fontWeight: FontWeight.w900,
+                                                height: 1.0,
+                                                fontFeatures: const [FontFeature.tabularFigures()],
+                                              ),
+                                            ),
+                                            const Text(
+                                              'KM/H',
+                                              style: TextStyle(
+                                                color: AppTheme.textSecondary,
+                                                fontSize: 8,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: 1.0,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                    const Text(
-                                      'KM/H',
-                                      style: TextStyle(
-                                        color: AppTheme.textSecondary,
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 1.2,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                                const SizedBox(width: 14),
+                                const SizedBox(width: 12),
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      player.isNitroActive ? 'NITRO!' : 'NITRO',
-                                      style: TextStyle(
-                                        color: player.nitro >= 0.25
-                                            ? AppTheme.accentSky
-                                            : AppTheme.textSecondary,
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.1,
-                                      ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          player.isNitroActive ? 'NITRO!' : 'NITRO',
+                                          style: TextStyle(
+                                            color: player.nitro >= 0.25
+                                                ? AppTheme.accentSky
+                                                : AppTheme.textSecondary,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 1.1,
+                                          ),
+                                        ),
+                                        if (player.isDrafting) ...[
+                                          const SizedBox(width: 6),
+                                          const Text(
+                                            'DRAFT',
+                                            style: TextStyle(
+                                              color: AppTheme.accentAmber,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ] else if (player.isDrifting) ...[
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            player.driftTier >= 2 ? 'DRIFT II' : 'DRIFT',
+                                            style: TextStyle(
+                                              color: player.driftTier >= 2
+                                                  ? AppTheme.accentSky
+                                                  : AppTheme.accentAmber,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                     const SizedBox(height: 4),
                                     SizedBox(
-                                      width: 82,
+                                      width: 90,
                                       height: 10,
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(5),
@@ -629,6 +732,29 @@ class _RaceScreenState extends State<RaceScreen>
                     text: _engine.lapBannerText!,
                     color: AppTheme.accentAmber,
                     fontSize: 34,
+                  ),
+                ),
+
+              // Event toast (mini-turbo, overtake, personal best lap).
+              if (_engine.eventBannerTimer > 0 && _engine.eventBannerText != null)
+                Align(
+                  alignment: const Alignment(0, -0.62),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: _engine.eventBannerColor, width: 1.5),
+                    ),
+                    child: Text(
+                      _engine.eventBannerText!,
+                      style: TextStyle(
+                        color: _engine.eventBannerColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
                   ),
                 ),
 
@@ -1107,4 +1233,54 @@ class _ResultBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SpeedArcPainter extends CustomPainter {
+  final double ratio;
+  final bool isBoost;
+
+  const _SpeedArcPainter({
+    required this.ratio,
+    required this.isBoost,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(4, 2, size.width - 8, size.height * 1.45);
+    const start = math.pi;
+    const sweep = math.pi;
+
+    canvas.drawArc(
+      rect,
+      start,
+      sweep,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.14)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final color = isBoost
+        ? AppTheme.accentSky
+        : (ratio > 0.84
+            ? AppTheme.accentRed
+            : (ratio > 0.62 ? AppTheme.accentAmber : AppTheme.accentEmerald));
+    canvas.drawArc(
+      rect,
+      start,
+      sweep * ratio.clamp(0.0, 1.0),
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpeedArcPainter old) =>
+      old.ratio != ratio || old.isBoost != isBoost;
 }

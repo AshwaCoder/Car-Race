@@ -130,6 +130,91 @@ void main() {
       expect(engine.cars.first.speed, greaterThan(100));
       expect(engine.cars.first.progressS, isNot(equals(initialProg)));
     });
+
+    test('drift release triggers mini-turbo boost and event banner', () {
+      int turboTier = 0;
+      final engine = RaceEngine(
+        config: const RaceConfig(trackId: 'sunstone', playerCarId: 'alpine_evo', laps: 2),
+        callbacks: RaceCallbacks(
+          onPlayerMiniTurbo: (tier) => turboTier = tier,
+        ),
+      );
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+      final sp = engine.track.sampleAtDistance(400);
+      engine.cars.removeWhere((c) => !c.isPlayer);
+      engine.playerCar
+        ..position = sp.position
+        ..heading = sp.tangent.direction
+        ..velocity = sp.tangent * 340
+        ..driftCharge = 0.65
+        ..driftTier = 1
+        ..isDrifting = false;
+
+      // One frame straightened out on asphalt releases the mini-turbo.
+      engine.step(0.016, const CarInput(throttle: 1.0));
+      expect(turboTier, 1);
+      expect(engine.playerCar.miniTurboRemaining, greaterThan(0.3));
+      expect(engine.eventBannerText, 'MINI-TURBO!');
+    });
+
+    test('slipstream drafting activates when tucked behind a rival car', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(trackId: 'sunstone', playerCarId: 'apex_gt', totalRacers: 2),
+      );
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+      final pSample = engine.track.sampleAtDistance(200);
+      final leadSample = engine.track.sampleAtDistance(310);
+
+      final ai = engine.cars.firstWhere((c) => !c.isPlayer);
+      ai
+        ..position = leadSample.position
+        ..heading = leadSample.tangent.direction
+        ..velocity = leadSample.tangent * 320
+        ..progressS = 310;
+      engine.playerCar
+        ..position = pSample.position
+        ..heading = pSample.tangent.direction
+        ..velocity = pSample.tangent * 320
+        ..progressS = 200;
+
+      engine.step(0.016, const CarInput(throttle: 1.0));
+      expect(engine.playerCar.isDrafting, isTrue);
+    });
+
+    test('cannot complete a lap without hitting all three sequential sectors', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(trackId: 'sunstone', playerCarId: 'apex_gt', laps: 2),
+      );
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+      engine.cars.removeWhere((c) => !c.isPlayer);
+
+      final before = engine.track.sampleAtDistance(engine.track.totalLength - 20);
+      final after = engine.track.sampleAtDistance(25);
+      engine.playerCar
+        ..position = before.position
+        ..heading = before.tangent.direction
+        ..progressS = engine.track.totalLength - 20
+        ..checkpointMask = 0;
+
+      // Cross start/finish line without hitting sectors 1, 2, 3.
+      engine.playerCar
+        ..position = after.position
+        ..velocity = after.tangent * 300;
+      engine.step(0.016, const CarInput(throttle: 1.0));
+      expect(engine.playerCar.currentLap, 1);
+
+      // Now hit all 3 sectors and cross cleanly -> Lap 2.
+      engine.playerCar
+        ..checkpointMask = 7
+        ..progressS = engine.track.totalLength - 15
+        ..position = after.position
+        ..velocity = after.tangent * 300;
+      engine.step(0.016, const CarInput(throttle: 1.0));
+      expect(engine.playerCar.currentLap, 2);
+    });
   });
 
   group('Models & Persistence', () {
