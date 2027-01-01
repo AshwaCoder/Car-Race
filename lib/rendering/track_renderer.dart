@@ -103,8 +103,20 @@ class TrackRenderer extends CustomPainter {
     // Subtle center dashed line.
     _drawCenterDashes(canvas, track, theme.roadEdgeLine.withValues(alpha: 0.22));
 
+    // Painted subtle sector split lines at 25%, 50%, 75%.
+    _drawSectorLines(canvas, track, theme.roadEdgeLine);
+
+    // Subtle directional chevrons on the start straight.
+    _drawStartArrows(canvas, track, theme.roadEdgeLine.withValues(alpha: 0.24));
+
+    // Lightweight deterministic asphalt grit speckles.
+    _drawAsphaltTexture(canvas, track);
+
     // Starting grid boxes & checkered start/finish gantry.
     _drawStartFinish(canvas, track);
+
+    // Outside corner warning chevron boards for instant apex readability.
+    _drawApexChevrons(canvas, track, theme.barrierAccent);
 
     // Persistent tire skid marks.
     for (final s in engine.skidMarks) {
@@ -143,6 +155,21 @@ class TrackRenderer extends CustomPainter {
     final orderedCars = List.of(engine.cars)
       ..sort((a, b) => (a.isPlayer ? 1 : 0).compareTo(b.isPlayer ? 1 : 0));
     for (final car in orderedCars) {
+      // Subtle focus ring under player car for instant tracking in tight packs.
+      if (car.isPlayer && !engine.demoMode) {
+        final ringColor = car.isNitroActive
+            ? const Color(0xFF38BDF8)
+            : (car.isDrafting ? const Color(0xFFF59E0B) : Colors.white);
+        canvas.drawCircle(
+          car.position,
+          car.spec.length * 0.62,
+          Paint()
+            ..color = ringColor.withValues(alpha: 0.28)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+      }
+
       canvas.save();
       canvas.translate(car.position.dx, car.position.dy);
       canvas.rotate(car.heading);
@@ -153,11 +180,16 @@ class TrackRenderer extends CustomPainter {
         steerAngle: car.steerAngle,
         isBraking: car.isBraking,
         isNitroActive: car.isNitroActive,
+        miniTurboTier: car.miniTurboRemaining > 0
+            ? (car.miniTurboPower >= 1.18 ? 2 : 1)
+            : 0,
+        hitFlash: car.hitFlash > 0,
+        carNumber: car.carNumber,
         headlightsOn: theme.isNight,
       );
       canvas.restore();
 
-      // Subtle floating position tag on player car during countdown or AI cars near player.
+      // Subtle floating position tag on nearby AI cars.
       if (!engine.demoMode && !car.isPlayer && (car.position - engine.playerCar.position).distance < 480) {
         _drawMiniTag(canvas, car.position + const Offset(0, -34), car.name, Colors.white70);
       }
@@ -169,31 +201,57 @@ class TrackRenderer extends CustomPainter {
         if (prop.kind != TrackPropKind.lightPole) continue;
         canvas.drawCircle(
           prop.position,
-          170,
+          178,
           Paint()
             ..shader = RadialGradient(
               colors: [
-                const Color(0xFFFFE4A3).withValues(alpha: 0.16),
+                const Color(0xFFFFE4A3).withValues(alpha: 0.18),
                 const Color(0xFFFFE4A3).withValues(alpha: 0.0),
               ],
-            ).createShader(Rect.fromCircle(center: prop.position, radius: 170)),
+            ).createShader(Rect.fromCircle(center: prop.position, radius: 178)),
         );
       }
     }
 
     canvas.restore();
 
-    // Subtle speed-lines vignette on nitro boost.
-    if (!engine.demoMode && engine.playerCar.isNitroActive) {
-      final vig = Paint()
-        ..shader = RadialGradient(
-          radius: 0.85,
-          colors: [
-            Colors.transparent,
-            const Color(0xFF38BDF8).withValues(alpha: 0.18),
-          ],
-        ).createShader(Offset.zero & size);
-      canvas.drawRect(Offset.zero & size, vig);
+    // Speed-lines & vignette during nitro, mini-turbo, or very high speed.
+    if (!engine.demoMode) {
+      final p = engine.playerCar;
+      final boostActive = p.isNitroActive || p.miniTurboRemaining > 0;
+      if (boostActive || p.speed > p.spec.maxSpeed * 0.9) {
+        final isCyan = p.isNitroActive || p.miniTurboPower >= 1.18;
+        final accent = isCyan ? const Color(0xFF38BDF8) : const Color(0xFFF59E0B);
+        final vigAlpha = boostActive ? 0.18 : 0.08;
+        final vig = Paint()
+          ..shader = RadialGradient(
+            radius: 0.86,
+            colors: [Colors.transparent, accent.withValues(alpha: vigAlpha)],
+          ).createShader(Offset.zero & size);
+        canvas.drawRect(Offset.zero & size, vig);
+
+        // Crisp radial speed streaks near screen perimeter.
+        final cx = size.width * 0.5;
+        final cy = size.height * 0.5;
+        final maxR = math.sqrt(cx * cx + cy * cy);
+        final linePaint = Paint()
+          ..color = (boostActive ? accent : Colors.white)
+              .withValues(alpha: boostActive ? 0.28 : 0.12)
+          ..strokeWidth = boostActive ? 2.0 : 1.2
+          ..strokeCap = StrokeCap.round;
+        final lineRng = math.Random((repaintTick * 24).toInt());
+        final count = boostActive ? 14 : 6;
+        for (int i = 0; i < count; i++) {
+          final a = lineRng.nextDouble() * math.pi * 2;
+          final r0 = maxR * (0.64 + lineRng.nextDouble() * 0.16);
+          final r1 = maxR * 1.04;
+          canvas.drawLine(
+            Offset(cx + math.cos(a) * r0, cy + math.sin(a) * r0),
+            Offset(cx + math.cos(a) * r1, cy + math.sin(a) * r1),
+            linePaint,
+          );
+        }
+      }
     }
   }
 
@@ -452,6 +510,96 @@ class TrackRenderer extends CustomPainter {
           break;
       }
 
+      canvas.restore();
+    }
+  }
+
+  void _drawSectorLines(Canvas canvas, TrackGeometry track, Color color) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.28)
+      ..strokeWidth = 3.0;
+    for (final frac in const [0.25, 0.50, 0.75]) {
+      final sp = track.sampleAtDistance(track.totalLength * frac);
+      final left = sp.position - sp.normal * (track.roadHalfWidth - 5);
+      final right = sp.position + sp.normal * (track.roadHalfWidth - 5);
+      canvas.drawLine(left, right, paint);
+    }
+  }
+
+  void _drawStartArrows(Canvas canvas, TrackGeometry track, Color color) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    for (final dist in const [75.0, 145.0, 215.0]) {
+      final sp = track.sampleAtDistance(dist);
+      final angle = math.atan2(sp.tangent.dy, sp.tangent.dx);
+      canvas.save();
+      canvas.translate(sp.position.dx, sp.position.dy);
+      canvas.rotate(angle);
+      final path = Path()
+        ..moveTo(-12, -22)
+        ..lineTo(12, 0)
+        ..lineTo(-12, 22);
+      canvas.drawPath(path, paint);
+      canvas.restore();
+    }
+  }
+
+  void _drawAsphaltTexture(Canvas canvas, TrackGeometry track) {
+    final rng = math.Random(engine.trackSpec.propSeed + 99);
+    final lightPaint = Paint()..color = Colors.white.withValues(alpha: 0.05);
+    final darkPaint = Paint()..color = Colors.black.withValues(alpha: 0.08);
+    for (int i = 0; i < track.samples.length; i++) {
+      final sp = track.samples[i];
+      for (int k = 0; k < 2; k++) {
+        final lat = (rng.nextDouble() - 0.5) * track.roadHalfWidth * 1.75;
+        final pos = sp.position + sp.normal * lat;
+        canvas.drawCircle(
+          pos,
+          1.4 + rng.nextDouble() * 1.6,
+          k.isEven ? lightPaint : darkPaint,
+        );
+      }
+    }
+  }
+
+  void _drawApexChevrons(Canvas canvas, TrackGeometry track, Color accent) {
+    final n = track.samples.length;
+    final boardDist = track.roadHalfWidth + track.curbWidth + 24;
+    for (int i = 0; i < n; i += 3) {
+      final sp = track.samples[i];
+      if (sp.curvature.abs() < 0.0028) continue;
+      // Place chevron on the OUTSIDE of the turn to guide the driver's eye.
+      final outsideSide = sp.curvature > 0 ? -1.0 : 1.0;
+      final pos = sp.position + sp.normal * (outsideSide * boardDist);
+      final angle = math.atan2(sp.tangent.dy, sp.tangent.dx);
+
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(angle);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: 22, height: 11),
+          const Radius.circular(2),
+        ),
+        Paint()..color = const Color(0xFF0F172A),
+      );
+      final chev = Path()
+        ..moveTo(-5, -3.5)
+        ..lineTo(3, 0)
+        ..lineTo(-5, 3.5);
+      canvas.drawPath(
+        chev,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
       canvas.restore();
     }
   }

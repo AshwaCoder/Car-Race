@@ -17,6 +17,7 @@ class RaceCallbacks {
   final void Function()? onRaceGo;
   final void Function(int lap, bool isFinalLap)? onPlayerLap;
   final void Function()? onPlayerNitro;
+  final void Function(int tier)? onPlayerMiniTurbo;
   final void Function(double intensity)? onPlayerBump;
   final void Function(int position)? onPlayerFinish;
 
@@ -25,6 +26,7 @@ class RaceCallbacks {
     this.onRaceGo,
     this.onPlayerLap,
     this.onPlayerNitro,
+    this.onPlayerMiniTurbo,
     this.onPlayerBump,
     this.onPlayerFinish,
   });
@@ -50,6 +52,11 @@ class RaceEngine {
   double goBannerTimer = 0;
   double lapBannerTimer = 0;
   String? lapBannerText;
+  double eventBannerTimer = 0;
+  String? eventBannerText;
+  Color eventBannerColor = const Color(0xFF38BDF8);
+  int _lastPlayerRank = 1;
+  double _overtakeCooldown = 0;
   double finishWaitTimer = 0;
   bool resultsReady = false;
 
@@ -58,8 +65,8 @@ class RaceEngine {
   double cameraZoom = 1.0;
   double shakeIntensity = 0;
 
-  static const int maxSkidMarks = 520;
-  static const int maxParticles = 240;
+  static const int maxSkidMarks = 600;
+  static const int maxParticles = 280;
 
   RaceEngine({
     required this.config,
@@ -124,6 +131,7 @@ class RaceEngine {
         isPlayer: isPlayer,
         position: pos,
         heading: heading,
+        carNumber: isPlayer ? 1 : ((slot * 7 + 12) % 88) + 4,
         aiPreferredOffset: -0.35 + (slot / math.max(1, count - 1)) * 0.70,
         aiSkillMultiplier: 0.94 + (count - slot) * 0.022,
         aiAggression: 0.4 + _rng.nextDouble() * 0.4,
@@ -148,6 +156,8 @@ class RaceEngine {
       _lastCountdownInt = 4;
     }
 
+    _lastPlayerRank = playerCar.positionRank;
+    _overtakeCooldown = 0;
     cameraPos = playerCar.position;
     cameraZoom = demoMode ? 0.78 : 0.95;
   }
@@ -174,6 +184,8 @@ class RaceEngine {
       raceTime += safeDt;
       if (goBannerTimer > 0) goBannerTimer = math.max(0, goBannerTimer - safeDt);
       if (lapBannerTimer > 0) lapBannerTimer = math.max(0, lapBannerTimer - safeDt);
+      if (eventBannerTimer > 0) eventBannerTimer = math.max(0, eventBannerTimer - safeDt);
+      if (_overtakeCooldown > 0) _overtakeCooldown = math.max(0, _overtakeCooldown - safeDt);
     } else if (phase == RacePhase.finished) {
       raceTime += safeDt;
       finishWaitTimer += safeDt;
@@ -239,6 +251,7 @@ class RaceEngine {
 
   void _updateCar(RaceCar car, CarInput input, double dt) {
     if (car.hitCooldown > 0) car.hitCooldown = math.max(0, car.hitCooldown - dt);
+    if (car.hitFlash > 0) car.hitFlash = math.max(0, car.hitFlash - dt);
 
     // Project onto track to determine current surface & tangent.
     final proj = track.project(car.position, hintIndex: car.hintSampleIndex);
@@ -262,6 +275,22 @@ class RaceEngine {
       TrackSurface.offTrack => 0.68,
     };
 
+    // Detect slipstream drafting directly behind another car at race speed.
+    car.isDrafting = false;
+    if (phase == RacePhase.racing && fwdSpeed > 220 && car.surface == TrackSurface.asphalt) {
+      for (final other in cars) {
+        if (other.id == car.id) continue;
+        final aheadDist = track.wrapDistance(other.progressS - car.progressS);
+        if (aheadDist > 42 && aheadDist < 220) {
+          final otherProj = track.project(other.position, hintIndex: other.hintSampleIndex);
+          if ((otherProj.lateralOffset - proj.lateralOffset).abs() < 42) {
+            car.isDrafting = true;
+            break;
+          }
+        }
+      }
+    }
+
     // Trigger nitro boost if requested & enough charge.
     if (input.nitro && !car.isNitroActive && car.nitro >= 0.25 && phase == RacePhase.racing) {
       car.isNitroActive = true;
@@ -284,13 +313,25 @@ class RaceEngine {
       car.nitro = (car.nitro + dt * 0.025).clamp(0.0, 1.0);
     }
 
+    // Decay drift-release mini-turbo boost.
+    if (car.miniTurboRemaining > 0) {
+      car.miniTurboRemaining = math.max(0, car.miniTurboRemaining - dt);
+      if (car.miniTurboRemaining == 0) {
+        car.miniTurboPower = 1.0;
+      }
+    }
+
     final nitroMul = car.isNitroActive ? car.spec.nitroPower : 1.0;
-    final topSpeed = car.spec.maxSpeed * surfaceSpeedMul * nitroMul;
+    final miniMul = car.isNitroActive ? 1.0 : car.miniTurboPower;
+    final draftMul = car.isDrafting ? 1.075 : 1.0;
+    final topSpeed = car.spec.maxSpeed * surfaceSpeedMul * nitroMul * miniMul * draftMul;
 
     // Acceleration / braking / reverse.
     car.isBraking = input.brake > 0.15 && fwdSpeed > 20;
     if (input.throttle > 0) {
-      final accelBoost = car.isNitroActive ? 1.48 : 1.0;
+      final accelBoost = (car.isNitroActive ? 1.48 : 1.0) *
+          (car.miniTurboRemaining > 0 ? 1.24 : 1.0) *
+          (car.isDrafting ? 1.12 : 1.0);
       fwdSpeed += car.spec.acceleration * input.throttle * accelBoost * surfaceSpeedMul * dt;
     }
     if (input.brake > 0) {
@@ -327,24 +368,41 @@ class RaceEngine {
     };
     latSpeed *= math.exp(-grip * dt);
 
-    // Drift detection & nitro charge accumulation.
+    // Drift detection, nitro charge accumulation, and exit mini-turbo release.
     final isSliding = latSpeed.abs() > 52 && fwdSpeed > 120;
     car.isDrifting = isSliding;
     if (isSliding) {
       final slideDist = latSpeed.abs() * dt;
       car.driftDistance += slideDist * 0.1;
       car.driftCharge += dt;
-      car.driftTier = car.driftCharge > 1.1 ? 2 : 1;
+      car.driftTier = car.driftCharge > 1.05 ? 2 : (car.driftCharge > 0.30 ? 1 : 0);
       if (!car.isNitroActive) {
-        car.nitro = (car.nitro + car.spec.driftChargeRate * dt * 0.42).clamp(0.0, 1.0);
+        car.nitro = (car.nitro + car.spec.driftChargeRate * dt * 0.44).clamp(0.0, 1.0);
       }
     } else {
-      if (car.driftCharge > 0.35 && !car.isNitroActive) {
-        // Release mini drift boost bonus on straightening out!
-        car.nitro = (car.nitro + 0.08 * car.driftTier).clamp(0.0, 1.0);
+      if (car.driftTier >= 1 && car.surface != TrackSurface.offTrack) {
+        // Release punchy mini-turbo burst + bonus nitro charge!
+        final tier = car.driftTier;
+        car.miniTurboRemaining = tier == 2 ? 0.62 : 0.38;
+        car.miniTurboPower = tier == 2 ? 1.21 : 1.13;
+        if (!car.isNitroActive) {
+          car.nitro = (car.nitro + 0.08 * tier).clamp(0.0, 1.0);
+        }
+        if (car.isPlayer && !demoMode) {
+          shakeIntensity = math.max(shakeIntensity, tier == 2 ? 2.6 : 1.5);
+          callbacks.onPlayerMiniTurbo?.call(tier);
+          _showEvent(
+            tier == 2 ? 'SUPER TURBO!' : 'MINI-TURBO!',
+            tier == 2 ? const Color(0xFF38BDF8) : const Color(0xFFF59E0B),
+            0.95,
+          );
+        }
+        car.driftCharge = 0;
+        car.driftTier = 0;
+      } else {
+        car.driftCharge = math.max(0, car.driftCharge - dt * 3.0);
+        car.driftTier = 0;
       }
-      car.driftCharge = math.max(0, car.driftCharge - dt * 3.0);
-      car.driftTier = 0;
     }
 
     // Reconstruct world velocity & integrate position.
@@ -374,6 +432,7 @@ class RaceEngine {
         );
         if (car.hitCooldown <= 0 && vNorm.abs() > 80) {
           car.hitCooldown = 0.28;
+          car.hitFlash = 0.16;
           if (car.isPlayer && !demoMode) {
             final intensity = (vNorm.abs() / 320.0).clamp(0.2, 1.0);
             shakeIntensity = math.max(shakeIntensity, 4.5 * intensity);
@@ -419,7 +478,9 @@ class RaceEngine {
         newS < track.totalLength * 0.22;
 
     if (crossedFinish && car.checkpointMask == 7) {
-      if (car.bestLapTime <= 0 || car.currentLapTime < car.bestLapTime) {
+      final isPersonalBest = car.bestLapTime <= 0 || car.currentLapTime < car.bestLapTime;
+      final hadPreviousBest = car.bestLapTime > 0;
+      if (isPersonalBest) {
         car.bestLapTime = car.currentLapTime;
       }
       car.checkpointMask = 0;
@@ -440,6 +501,9 @@ class RaceEngine {
           final isFinal = car.currentLap == config.laps;
           lapBannerText = isFinal ? 'FINAL LAP!' : 'LAP ${car.currentLap} / ${config.laps}';
           lapBannerTimer = 1.6;
+          if (isPersonalBest && hadPreviousBest) {
+            _showEvent('NEW BEST LAP!', const Color(0xFF10B981), 1.6);
+          }
           callbacks.onPlayerLap?.call(car.currentLap, isFinal);
         }
       }
@@ -455,18 +519,18 @@ class RaceEngine {
       if (car.lastRearLeft != null && car.lastRearRight != null) {
         final dist = (rl - car.lastRearLeft!).distance;
         if (dist > 3 && dist < 45) {
-          final color = const Color(0xFF14161B);
+          const color = Color(0xFF14161B);
           _addSkidMark(SkidMark(
             start: car.lastRearLeft!,
             end: rl,
-            alpha: car.isDrifting ? 0.42 : 0.28,
+            alpha: car.isDrifting ? 0.44 : 0.28,
             width: 3.4,
             color: color,
           ));
           _addSkidMark(SkidMark(
             start: car.lastRearRight!,
             end: rr,
-            alpha: car.isDrifting ? 0.42 : 0.28,
+            alpha: car.isDrifting ? 0.44 : 0.28,
             width: 3.4,
             color: color,
           ));
@@ -522,20 +586,37 @@ class RaceEngine {
       car.lastRearRight = null;
     }
 
-    // Nitro exhaust flames.
-    if (car.isNitroActive) {
+    // Slipstream drafting air-streak particles.
+    if (car.isDrafting && _rng.nextDouble() < 0.45) {
+      final side = _rng.nextBool() ? 1.0 : -1.0;
+      final p = car.position +
+          car.forwardVector * (car.spec.length * 0.55) +
+          car.rightVector * (side * car.spec.width * 0.65);
+      _addParticle(Particle(
+        position: p,
+        velocity: -car.forwardVector * 200,
+        radius: 2.0,
+        growth: -2,
+        maxLife: 0.22,
+        color: const Color(0xFFE0F2FE),
+      ));
+    }
+
+    // Nitro / mini-turbo exhaust flames.
+    if (car.isNitroActive || car.miniTurboRemaining > 0) {
       final (exL, exR) = car.exhaustPositions();
+      final isSuper = car.isNitroActive || car.miniTurboPower >= 1.18;
       for (final ex in [exL, exR]) {
         _addParticle(Particle(
           position: ex,
           velocity: -car.forwardVector * (140 + _rng.nextDouble() * 70) +
               Offset((_rng.nextDouble() - 0.5) * 28, (_rng.nextDouble() - 0.5) * 28),
-          radius: 5.0 + _rng.nextDouble() * 2.5,
+          radius: (car.isNitroActive ? 5.2 : 4.2) + _rng.nextDouble() * 2.2,
           growth: -12,
           maxLife: 0.16,
-          color: _rng.nextBool()
-              ? const Color(0xFF38BDF8)
-              : const Color(0xFFFBBF24),
+          color: isSuper
+              ? (_rng.nextBool() ? const Color(0xFF38BDF8) : const Color(0xFFFDE047))
+              : const Color(0xFFF59E0B),
         ));
       }
     }
@@ -569,6 +650,7 @@ class RaceEngine {
               final player = a.isPlayer ? a : b;
               if (player.hitCooldown <= 0 && vn.abs() > 45) {
                 player.hitCooldown = 0.28;
+                player.hitFlash = 0.16;
                 final intensity = (vn.abs() / 260.0).clamp(0.2, 1.0);
                 shakeIntensity = math.max(shakeIntensity, 4.0 * intensity);
                 callbacks.onPlayerBump?.call(intensity);
@@ -587,6 +669,25 @@ class RaceEngine {
     for (int i = 0; i < sorted.length; i++) {
       sorted[i].positionRank = i + 1;
     }
+
+    if (!demoMode && phase == RacePhase.racing && raceTime > 2.2) {
+      final newRank = playerCar.positionRank;
+      if (newRank < _lastPlayerRank && _overtakeCooldown <= 0) {
+        _overtakeCooldown = 1.8;
+        _showEvent(
+          newRank == 1 ? 'P1 LEAD!' : 'OVERTAKE! P$newRank',
+          newRank == 1 ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
+          1.15,
+        );
+      }
+      _lastPlayerRank = newRank;
+    }
+  }
+
+  void _showEvent(String text, Color color, double duration) {
+    eventBannerText = text;
+    eventBannerColor = color;
+    eventBannerTimer = duration;
   }
 
   List<RaceCar> get sortedStandings {
@@ -684,6 +785,9 @@ class RaceEngine {
     goBannerTimer = 0;
     lapBannerTimer = 0;
     lapBannerText = null;
+    eventBannerTimer = 0;
+    eventBannerText = null;
+    _overtakeCooldown = 0;
     finishWaitTimer = 0;
     resultsReady = false;
     shakeIntensity = 0;
