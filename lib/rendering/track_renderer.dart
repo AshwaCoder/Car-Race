@@ -620,7 +620,13 @@ class TrackRenderer extends CustomPainter {
     }
   }
 
-  void _drawMiniTag(Canvas canvas, Offset pos, String text, Color color) {
+  void _drawMiniTag(
+    Canvas canvas,
+    Offset pos,
+    String text,
+    Color color, {
+    double counterRotation = 0.0,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
@@ -633,7 +639,13 @@ class TrackRenderer extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(canvas, Offset(pos.dx - tp.width * 0.5, pos.dy - tp.height * 0.5));
+    canvas.save();
+    canvas.translate(pos.dx, pos.dy);
+    if (counterRotation != 0.0) {
+      canvas.rotate(counterRotation);
+    }
+    tp.paint(canvas, Offset(-tp.width * 0.5, -tp.height * 0.5));
+    canvas.restore();
   }
 
   @override
