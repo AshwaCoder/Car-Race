@@ -1,0 +1,108 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Recreate Android Project Scaffold
+        run: |
+          flutter create . --project-name apex_circuit --org com.ashwacoder.apexcircuit --platforms=android
+          rm -f test/widget_test.dart
+
+      - name: Configure Android Manifest
+        run: |
+          python3 - <<'EOF'
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r") as f:
+              text = f.read()
+
+          text = text.replace('android:label="apex_circuit"', 'android:label="Apex Circuit"')
+          if 'android:screenOrientation' not in text:
+              text = text.replace(
+                  'android:name=".MainActivity"',
+                  'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"',
+                  1,
+              )
+          with open(path, "w") as f:
+              f.write(text)
+          EOF
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/analyze.txt || {
+            echo '### flutter analyze output' >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/analyze.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < <(grep -E '^\s*(error|warning) ' /tmp/analyze.txt | head -n 10)
+            exit 1
+          }
+
+      - name: Run tests
+        run: |
+          set -o pipefail
+          flutter test -r expanded 2>&1 | tee /tmp/test.txt || {
+            echo '### flutter test output' >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 120 /tmp/test.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < <(grep -E '\[E\]|Expected:|Actual:|Exception|Some tests failed' /tmp/test.txt | head -n 10)
+            exit 1
+          }
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-circuit-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish Latest GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk ApexCircuit.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest ApexCircuit.apk --clobber
+          else
+            gh release create latest ApexCircuit.apk \
+              --title "Apex Circuit (latest)" \
+              --notes "Latest Android APK build from main. Direct download: ApexCircuit.apk" \
+              --latest
+          fi
