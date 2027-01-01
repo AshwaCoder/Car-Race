@@ -108,281 +108,289 @@ class _ChampionshipScreenState extends State<ChampionshipScreen> {
       ..sort((a, b) => b.value.compareTo(a.value));
     final currentTrack = TrackCatalog.all[_round];
     final playerRank = sorted.indexWhere((e) => _isPlayerMap[e.key] == true) + 1;
+    final size = MediaQuery.of(context).size;
+    final isPortrait = size.height >= size.width;
+
+    final calendarPanel = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text(
+              'DIFFICULTY',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(width: 4),
+            for (final d in Difficulty.values)
+              ChoiceChip(
+                label: Text(d.label),
+                selected: _difficulty == d,
+                onSelected: _round == 0 && _points.isEmpty
+                    ? (_) => setState(() => _difficulty = d)
+                    : null,
+                selectedColor: AppTheme.accentAmber,
+                backgroundColor: AppTheme.surface,
+                labelStyle: TextStyle(
+                  color: _difficulty == d ? AppTheme.bgDark : AppTheme.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: ListView.separated(
+            itemCount: TrackCatalog.all.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, idx) {
+              final spec = TrackCatalog.all[idx];
+              final done = _completed || idx < _round;
+              final active = !_completed && idx == _round;
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  color: active ? AppTheme.surfaceRaised : AppTheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: active
+                        ? AppTheme.accentAmber
+                        : (done ? AppTheme.accentEmerald.withValues(alpha: 0.5) : AppTheme.border),
+                    width: active ? 1.8 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor: done
+                          ? AppTheme.accentEmerald
+                          : (active ? AppTheme.accentAmber : AppTheme.bgDark),
+                      child: done
+                          ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                          : Text(
+                              '${idx + 1}',
+                              style: TextStyle(
+                                color: active ? AppTheme.bgDark : AppTheme.textSecondary,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            spec.name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            '${spec.location}  •  3 Laps',
+                            style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (active)
+                      const Text(
+                        'NEXT',
+                        style: TextStyle(
+                          color: AppTheme.accentAmber,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        ElevatedButton.icon(
+          onPressed: _completed ? _resetSeries : _launchRound,
+          icon: Icon(_completed ? Icons.refresh_rounded : Icons.play_arrow_rounded),
+          label: Text(
+            _completed
+                ? 'NEW CHAMPIONSHIP'
+                : 'ROUND ${_round + 1}: ${currentTrack.name.toUpperCase()}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.0),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _completed ? AppTheme.accentAmber : AppTheme.accentRed,
+            foregroundColor: _completed ? AppTheme.bgDark : Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+      ],
+    );
+
+    final standingsPanel = Container(
+      padding: EdgeInsets.all(isPortrait ? 14 : 18),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'SERIES STANDINGS',
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.4,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_completed)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: (playerRank == 1 ? AppTheme.accentAmber : AppTheme.surfaceRaised)
+                    .withValues(alpha: playerRank == 1 ? 0.18 : 1.0),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: playerRank == 1 ? AppTheme.accentAmber : AppTheme.border,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.emoji_events_rounded,
+                    color: playerRank == 1 ? AppTheme.accentAmber : AppTheme.textSecondary,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      playerRank == 1
+                          ? 'CHAMPION! Valkyrie X Unlocked!'
+                          : 'Series Complete — Finished ${ordinal(playerRank)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (sorted.isEmpty)
+            const Expanded(
+              child: Center(
+                child: Text(
+                  'Finish Round 1 to score points.\n25 • 18 • 15 • 12',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppTheme.textSecondary, height: 1.5),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: ListView.separated(
+                itemCount: sorted.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                itemBuilder: (context, i) {
+                  final entry = sorted[i];
+                  final isYou = _isPlayerMap[entry.key] == true;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isYou
+                          ? AppTheme.accentRed.withValues(alpha: 0.18)
+                          : AppTheme.bgDark,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isYou ? AppTheme.accentRed : Colors.transparent,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 26,
+                          child: Text(
+                            '${i + 1}',
+                            style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            entry.key,
+                            style: TextStyle(
+                              color: isYou ? Colors.white : const Color(0xFFCBD5E1),
+                              fontWeight: isYou ? FontWeight.w900 : FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${entry.value} pts',
+                          style: const TextStyle(
+                            color: AppTheme.accentAmber,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('GRAND PRIX CHAMPIONSHIP')),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
-          child: Row(
-            children: [
-              // Calendar progression column.
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: EdgeInsets.fromLTRB(isPortrait ? 14 : 20, 6, isPortrait ? 14 : 20, 14),
+          child: isPortrait
+              ? Column(
                   children: [
-                    Row(
-                      children: [
-                        const Text(
-                          'DIFFICULTY',
-                          style: TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        for (final d in Difficulty.values)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(d.label),
-                              selected: _difficulty == d,
-                              onSelected: _round == 0 && _points.isEmpty
-                                  ? (_) => setState(() => _difficulty = d)
-                                  : null,
-                              selectedColor: AppTheme.accentAmber,
-                              backgroundColor: AppTheme.surface,
-                              labelStyle: TextStyle(
-                                color: _difficulty == d ? AppTheme.bgDark : AppTheme.textSecondary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                              showCheckmark: false,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                      ],
-                    ),
+                    Expanded(flex: 6, child: calendarPanel),
                     const SizedBox(height: 12),
-                    Expanded(
-                      child: ListView.separated(
-                        itemCount: TrackCatalog.all.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (context, idx) {
-                          final spec = TrackCatalog.all[idx];
-                          final done = _completed || idx < _round;
-                          final active = !_completed && idx == _round;
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: active ? AppTheme.surfaceRaised : AppTheme.surface,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: active
-                                    ? AppTheme.accentAmber
-                                    : (done ? AppTheme.accentEmerald.withValues(alpha: 0.5) : AppTheme.border),
-                                width: active ? 1.8 : 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: done
-                                      ? AppTheme.accentEmerald
-                                      : (active ? AppTheme.accentAmber : AppTheme.bgDark),
-                                  child: done
-                                      ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
-                                      : Text(
-                                          '${idx + 1}',
-                                          style: TextStyle(
-                                            color: active ? AppTheme.bgDark : AppTheme.textSecondary,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        spec.name,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${spec.location}  •  3 Laps',
-                                        style: const TextStyle(
-                                          color: AppTheme.textSecondary,
-                                          fontSize: 11.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (active)
-                                  const Text(
-                                    'NEXT',
-                                    style: TextStyle(
-                                      color: AppTheme.accentAmber,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.2,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: _completed ? _resetSeries : _launchRound,
-                      icon: Icon(_completed ? Icons.refresh_rounded : Icons.play_arrow_rounded),
-                      label: Text(
-                        _completed
-                            ? 'NEW CHAMPIONSHIP'
-                            : 'RACE ROUND ${_round + 1}: ${currentTrack.name.toUpperCase()}',
-                        style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _completed ? AppTheme.accentAmber : AppTheme.accentRed,
-                        foregroundColor: _completed ? AppTheme.bgDark : Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                    ),
+                    Expanded(flex: 4, child: standingsPanel),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(flex: 5, child: calendarPanel),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 4, child: standingsPanel),
                   ],
                 ),
-              ),
-              const SizedBox(width: 20),
-              // Standings leaderboard.
-              Expanded(
-                flex: 4,
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppTheme.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'SERIES STANDINGS',
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_completed)
-                        Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: (playerRank == 1 ? AppTheme.accentAmber : AppTheme.surfaceRaised)
-                                .withValues(alpha: playerRank == 1 ? 0.18 : 1.0),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: playerRank == 1 ? AppTheme.accentAmber : AppTheme.border,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.emoji_events_rounded,
-                                color: playerRank == 1 ? AppTheme.accentAmber : AppTheme.textSecondary,
-                                size: 28,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  playerRank == 1
-                                      ? 'CHAMPION! Valkyrie X Unlocked!'
-                                      : 'Series Complete — Finished ${ordinal(playerRank)}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (sorted.isEmpty)
-                        const Expanded(
-                          child: Center(
-                            child: Text(
-                              'Finish Round 1 to score\nchampionship points.\n\n25 • 18 • 15 • 12',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: AppTheme.textSecondary, height: 1.5),
-                            ),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: ListView.separated(
-                            itemCount: sorted.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 8),
-                            itemBuilder: (context, i) {
-                              final entry = sorted[i];
-                              final isYou = _isPlayerMap[entry.key] == true;
-                              return Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: isYou
-                                      ? AppTheme.accentRed.withValues(alpha: 0.18)
-                                      : AppTheme.bgDark,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: isYou ? AppTheme.accentRed : Colors.transparent,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 28,
-                                      child: Text(
-                                        '${i + 1}',
-                                        style: const TextStyle(
-                                          color: AppTheme.textSecondary,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Text(
-                                        entry.key,
-                                        style: TextStyle(
-                                          color: isYou ? Colors.white : const Color(0xFFCBD5E1),
-                                          fontWeight: isYou ? FontWeight.w900 : FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${entry.value} pts',
-                                      style: const TextStyle(
-                                        color: AppTheme.accentAmber,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

@@ -54,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen>
         difficulty: Difficulty.pro,
       ),
       demoMode: true,
+      cameraMode: widget.progress.cameraMode,
     );
     _ticker = createTicker((elapsed) {
       final dt = _lastElapsed == Duration.zero
@@ -92,10 +93,225 @@ class _HomeScreenState extends State<HomeScreen>
     widget.onProgressChanged(next);
   }
 
+  void _toggleCameraMode() {
+    final nextMode = widget.progress.cameraMode == CameraMode.chaseUp
+        ? CameraMode.fixed
+        : CameraMode.chaseUp;
+    _demoEngine.cameraMode = nextMode;
+    final next = widget.progress.copyWith(cameraMode: nextMode);
+    widget.storage.save(next);
+    widget.onProgressChanged(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final car = CarCatalog.byId(widget.progress.selectedCarId);
     final liveryIndex = widget.progress.liveryFor(car.id);
+    final size = MediaQuery.of(context).size;
+    final isPortrait = size.height >= size.width;
+
+    final titleBlock = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 5,
+          height: 36,
+          decoration: BoxDecoration(
+            color: AppTheme.accentRed,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'APEX CIRCUIT',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: isPortrait ? 30 : 34,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2.6,
+                height: 1.0,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'TOP-DOWN GRAND PRIX',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2.4,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final buttonsBlock = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: isPortrait ? double.infinity : 280),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MenuButton(
+            label: 'QUICK RACE',
+            icon: Icons.flag_rounded,
+            primary: true,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => RaceSetupScreen(
+                  progress: widget.progress,
+                  storage: widget.storage,
+                  audio: widget.audio,
+                  onProgressChanged: widget.onProgressChanged,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _MenuButton(
+            label: 'CHAMPIONSHIP',
+            icon: Icons.emoji_events_rounded,
+            accent: AppTheme.accentAmber,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ChampionshipScreen(
+                  progress: widget.progress,
+                  storage: widget.storage,
+                  audio: widget.audio,
+                  onProgressChanged: widget.onProgressChanged,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _MenuButton(
+                  label: 'GARAGE',
+                  icon: Icons.directions_car_filled_rounded,
+                  compact: true,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => GarageScreen(
+                        progress: widget.progress,
+                        storage: widget.storage,
+                        onProgressChanged: widget.onProgressChanged,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _MenuButton(
+                  label: 'RECORDS',
+                  icon: Icons.leaderboard_rounded,
+                  compact: true,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RecordsScreen(
+                        progress: widget.progress,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final chipsBlock = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: isPortrait ? WrapAlignment.center : WrapAlignment.start,
+      children: [
+        _QuickToggleChip(
+          icon: widget.progress.soundMuted
+              ? Icons.volume_off_rounded
+              : Icons.volume_up_rounded,
+          label: widget.progress.soundMuted ? 'Muted' : 'Sound On',
+          onTap: _toggleMute,
+        ),
+        _QuickToggleChip(
+          icon: widget.progress.controlMode == ControlMode.tilt
+              ? Icons.screen_rotation_rounded
+              : Icons.gamepad_rounded,
+          label: widget.progress.controlMode.label,
+          onTap: _toggleControlMode,
+        ),
+        _QuickToggleChip(
+          icon: widget.progress.cameraMode == CameraMode.chaseUp
+              ? Icons.navigation_rounded
+              : Icons.map_rounded,
+          label: widget.progress.cameraMode.label,
+          onTap: _toggleCameraMode,
+        ),
+      ],
+    );
+
+    final activeCarCard = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface.withValues(alpha: 0.84),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 92,
+            height: 58,
+            child: CarPreviewWidget(
+              spec: car,
+              liveryIndex: liveryIndex,
+              scale: 1.45,
+              angle: -0.22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'ACTIVE CAR',
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.6,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                car.name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${car.archetype}  •  ${widget.progress.totalWins} Wins',
+                style: const TextStyle(
+                  color: AppTheme.accentAmber,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
 
     return Scaffold(
       body: Stack(
@@ -105,237 +321,66 @@ class _HomeScreenState extends State<HomeScreen>
           CustomPaint(
             painter: TrackRenderer(engine: _demoEngine, repaintTick: _tick),
           ),
-          // Crisp directional dark scrim for high legibility without hiding the track.
+          // Directional dark scrim for crisp legibility while showcasing the live track.
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
+                begin: isPortrait ? Alignment.bottomCenter : Alignment.centerLeft,
+                end: isPortrait ? Alignment.topCenter : Alignment.centerRight,
                 colors: [
-                  AppTheme.bgDark.withValues(alpha: 0.90),
-                  AppTheme.bgDark.withValues(alpha: 0.65),
-                  AppTheme.bgDark.withValues(alpha: 0.25),
+                  AppTheme.bgDark.withValues(alpha: 0.92),
+                  AppTheme.bgDark.withValues(alpha: 0.62),
+                  AppTheme.bgDark.withValues(alpha: 0.28),
                 ],
               ),
             ),
           ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-              child: Row(
-                children: [
-                  // Left command column.
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
+              padding: EdgeInsets.symmetric(
+                horizontal: isPortrait ? 22 : 28,
+                vertical: isPortrait ? 20 : 20,
+              ),
+              child: isPortrait
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 5,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: AppTheme.accentRed,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'APEX CIRCUIT',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 34,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 3.0,
-                                    height: 1.0,
-                                  ),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  'TOP-DOWN GRAND PRIX',
-                                  style: TextStyle(
-                                    color: AppTheme.textSecondary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 2.8,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        SizedBox(
-                          width: 280,
+                        const SizedBox(height: 16),
+                        Center(child: titleBlock),
+                        const Spacer(),
+                        Center(child: activeCarCard),
+                        const SizedBox(height: 18),
+                        buttonsBlock,
+                        const SizedBox(height: 14),
+                        chipsBlock,
+                        const SizedBox(height: 8),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              _MenuButton(
-                                label: 'QUICK RACE',
-                                icon: Icons.flag_rounded,
-                                primary: true,
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => RaceSetupScreen(
-                                      progress: widget.progress,
-                                      storage: widget.storage,
-                                      audio: widget.audio,
-                                      onProgressChanged: widget.onProgressChanged,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              _MenuButton(
-                                label: 'CHAMPIONSHIP',
-                                icon: Icons.emoji_events_rounded,
-                                accent: AppTheme.accentAmber,
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ChampionshipScreen(
-                                      progress: widget.progress,
-                                      storage: widget.storage,
-                                      audio: widget.audio,
-                                      onProgressChanged: widget.onProgressChanged,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _MenuButton(
-                                      label: 'GARAGE',
-                                      icon: Icons.directions_car_filled_rounded,
-                                      compact: true,
-                                      onTap: () => Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => GarageScreen(
-                                            progress: widget.progress,
-                                            storage: widget.storage,
-                                            onProgressChanged: widget.onProgressChanged,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _MenuButton(
-                                      label: 'RECORDS',
-                                      icon: Icons.leaderboard_rounded,
-                                      compact: true,
-                                      onTap: () => Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => RecordsScreen(
-                                            progress: widget.progress,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              titleBlock,
+                              const SizedBox(height: 28),
+                              buttonsBlock,
+                              const SizedBox(height: 18),
+                              chipsBlock,
                             ],
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          children: [
-                            _QuickToggleChip(
-                              icon: widget.progress.soundMuted
-                                  ? Icons.volume_off_rounded
-                                  : Icons.volume_up_rounded,
-                              label: widget.progress.soundMuted ? 'Muted' : 'Sound On',
-                              onTap: _toggleMute,
-                            ),
-                            _QuickToggleChip(
-                              icon: widget.progress.controlMode == ControlMode.tilt
-                                  ? Icons.screen_rotation_rounded
-                                  : Icons.gamepad_rounded,
-                              label: widget.progress.controlMode.label,
-                              onTap: _toggleControlMode,
-                            ),
-                          ],
+                        Expanded(
+                          flex: 4,
+                          child: Align(
+                            alignment: Alignment.bottomRight,
+                            child: activeCarCard,
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                  // Right active-car showcase badge on wide screens.
-                  Expanded(
-                    flex: 4,
-                    child: Align(
-                      alignment: Alignment.bottomRight,
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface.withValues(alpha: 0.82),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 104,
-                              height: 64,
-                              child: CarPreviewWidget(
-                                spec: car,
-                                liveryIndex: liveryIndex,
-                                scale: 1.55,
-                                angle: -0.22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'ACTIVE CAR',
-                                  style: TextStyle(
-                                    color: AppTheme.textSecondary,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.6,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  car.name,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${car.archetype}  •  ${widget.progress.totalWins} Wins',
-                                  style: const TextStyle(
-                                    color: AppTheme.accentAmber,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ],

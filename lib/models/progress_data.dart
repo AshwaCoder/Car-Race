@@ -65,6 +65,7 @@ class ProgressData {
   final double totalDriftMeters;
   final bool soundMuted;
   final ControlMode controlMode;
+  final CameraMode cameraMode;
   final double tiltSensitivity;
 
   const ProgressData({
@@ -79,6 +80,7 @@ class ProgressData {
     this.totalDriftMeters = 0,
     this.soundMuted = false,
     this.controlMode = ControlMode.touch,
+    this.cameraMode = CameraMode.chaseUp,
     this.tiltSensitivity = 1.0,
   });
 
@@ -102,6 +104,7 @@ class ProgressData {
     double? totalDriftMeters,
     bool? soundMuted,
     ControlMode? controlMode,
+    CameraMode? cameraMode,
     double? tiltSensitivity,
   }) {
     return ProgressData(
@@ -116,6 +119,7 @@ class ProgressData {
       totalDriftMeters: totalDriftMeters ?? this.totalDriftMeters,
       soundMuted: soundMuted ?? this.soundMuted,
       controlMode: controlMode ?? this.controlMode,
+      cameraMode: cameraMode ?? this.cameraMode,
       tiltSensitivity: tiltSensitivity ?? this.tiltSensitivity,
     );
   }
@@ -132,6 +136,7 @@ class ProgressData {
         'totalDriftMeters': totalDriftMeters,
         'soundMuted': soundMuted,
         'controlMode': controlMode.name,
+        'cameraMode': cameraMode.name,
         'tiltSensitivity': tiltSensitivity,
       };
 
@@ -161,6 +166,12 @@ class ProgressData {
       orElse: () => ControlMode.touch,
     );
 
+    final cameraName = json['cameraMode'] as String?;
+    final camera = CameraMode.values.firstWhere(
+      (c) => c.name == cameraName,
+      orElse: () => CameraMode.chaseUp,
+    );
+
     return ProgressData(
       selectedCarId: (json['selectedCarId'] as String?) ?? 'apex_gt',
       carLiveries: liveriesRaw,
@@ -173,6 +184,7 @@ class ProgressData {
       totalDriftMeters: (json['totalDriftMeters'] as num?)?.toDouble() ?? 0,
       soundMuted: (json['soundMuted'] as bool?) ?? false,
       controlMode: control,
+      cameraMode: camera,
       tiltSensitivity: (json['tiltSensitivity'] as num?)?.toDouble() ?? 1.0,
     );
   }

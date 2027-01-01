@@ -93,13 +93,30 @@ class MinimapPainter extends CustomPainter {
       for (final car in cars!) {
         final mp = toMap(car.position);
         if (car.isPlayer) {
-          canvas.drawCircle(mp, 6.0, Paint()..color = Colors.white);
-          canvas.drawCircle(mp, 4.2, Paint()..color = const Color(0xFFE53935));
+          canvas.save();
+          canvas.translate(mp.dx, mp.dy);
+          canvas.rotate(car.heading);
+          final arrow = Path()
+            ..moveTo(7.5, 0)
+            ..lineTo(-5.0, -5.0)
+            ..lineTo(-2.6, 0)
+            ..lineTo(-5.0, 5.0)
+            ..close();
+          canvas.drawPath(
+            arrow,
+            Paint()
+              ..color = Colors.white
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.4
+              ..strokeJoin = StrokeJoin.round,
+          );
+          canvas.drawPath(arrow, Paint()..color = const Color(0xFFE53935));
+          canvas.restore();
         } else {
-          canvas.drawCircle(mp, 3.6, Paint()..color = car.livery.primary);
+          canvas.drawCircle(mp, 3.4, Paint()..color = car.livery.primary);
           canvas.drawCircle(
             mp,
-            3.6,
+            3.4,
             Paint()
               ..color = Colors.white.withValues(alpha: 0.8)
               ..style = PaintingStyle.stroke

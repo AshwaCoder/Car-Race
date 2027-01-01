@@ -215,6 +215,21 @@ void main() {
       engine.step(0.016, const CarInput(throttle: 1.0));
       expect(engine.playerCar.currentLap, 2);
     });
+
+    test('chaseUp camera smoothly tracks heading across +/-pi seam', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(trackId: 'sunstone', playerCarId: 'apex_gt', laps: 2),
+        cameraMode: CameraMode.chaseUp,
+      );
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+      engine.cameraHeading = 3.05; // near +pi
+      engine.playerCar.heading = -3.05; // wrapped past -pi
+
+      engine.step(0.016, CarInput.idle);
+      // Should advance across +pi (not spin backward through 0).
+      expect(engine.cameraHeading, greaterThan(3.05));
+    });
   });
 
   group('Models & Persistence', () {
@@ -239,6 +254,7 @@ void main() {
         totalDriftMeters: 312.5,
         soundMuted: true,
         controlMode: ControlMode.tilt,
+        cameraMode: CameraMode.fixed,
         tiltSensitivity: 1.35,
       );
 
@@ -250,6 +266,7 @@ void main() {
       expect(restored.recordFor('sunstone').bestLap, closeTo(24.51, 1e-6));
       expect(restored.soundMuted, isTrue);
       expect(restored.controlMode, ControlMode.tilt);
+      expect(restored.cameraMode, CameraMode.fixed);
       expect(restored.tiltSensitivity, closeTo(1.35, 1e-6));
     });
 
