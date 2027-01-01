@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon/app_icon.png" alt="Apex Circuit Icon" width="128" />
+</p>
+
 # Apex Circuit
 
 A fast, offline top-down circuit car racing game built with **Flutter & Dart** — featuring spline-based Grand Prix tracks, arcade drift & nitro physics, smart AI opponents, synthesized sound effects, a car garage, championship mode, and local records.
