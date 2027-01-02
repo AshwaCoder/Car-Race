@@ -67,8 +67,8 @@ class RaceEngine {
   double cameraZoom = 1.0;
   double shakeIntensity = 0;
 
-  static const int maxSkidMarks = 600;
-  static const int maxParticles = 280;
+  static const int maxSkidMarks = 700;
+  static const int maxParticles = 320;
 
   RaceEngine({
     required this.config,
@@ -87,15 +87,16 @@ class RaceEngine {
     skidMarks.clear();
     particles.clear();
 
-    final count = config.totalRacers.clamp(2, 6);
+    final count = config.totalRacers.clamp(2, 12);
     final playerSpec = CarCatalog.byId(config.playerCarId);
 
     // Place player near the middle-back of the grid so overtakes feel fun immediately.
-    final playerGridSlot = (count - 1).clamp(1, 3);
+    final playerGridSlot = (count * 0.65).floor().clamp(1, count - 1);
     final usedNames = <String>{};
 
     // Pick varied AI car specs.
     final aiPool = CarCatalog.all.where((c) => c.id != playerSpec.id).toList();
+    int aiIndex = 0;
 
     for (int slot = 0; slot < count; slot++) {
       final isPlayer = !demoMode && slot == playerGridSlot;
@@ -115,17 +116,19 @@ class RaceEngine {
         livery = config.playerLiveryIndex;
         name = 'YOU';
       } else {
-        spec = aiPool[slot % aiPool.length];
-        livery = slot % spec.liveries.length;
-        String candidate = AiDriver.driverNames[slot % AiDriver.driverNames.length];
+        spec = aiPool[aiIndex % aiPool.length];
+        livery = aiIndex % spec.liveries.length;
+        String candidate = AiDriver.driverNames[aiIndex % AiDriver.driverNames.length];
         if (usedNames.contains(candidate)) {
-          candidate = '${candidate.split(' ').first} ${slot + 1}';
+          candidate = '${candidate.split(' ').first} ${aiIndex + 1}';
         }
         usedNames.add(candidate);
         name = candidate;
+        aiIndex++;
       }
 
       final proj = track.project(pos);
+      final skillSpread = count > 1 ? (count - 1 - slot) / (count - 1) : 0.5;
       final car = RaceCar(
         id: isPlayer ? 'player' : 'ai_$slot',
         name: name,
@@ -136,7 +139,7 @@ class RaceEngine {
         heading: heading,
         carNumber: isPlayer ? 1 : ((slot * 7 + 12) % 88) + 4,
         aiPreferredOffset: -0.35 + (slot / math.max(1, count - 1)) * 0.70,
-        aiSkillMultiplier: 0.94 + (count - slot) * 0.022,
+        aiSkillMultiplier: 0.93 + skillSpread * 0.12,
         aiAggression: 0.4 + _rng.nextDouble() * 0.4,
         aiOffsetPhase: slot * 1.4,
       )

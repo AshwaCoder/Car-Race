@@ -2,6 +2,7 @@ import 'package:apex_circuit/game/ai_driver.dart';
 import 'package:apex_circuit/game/race_car.dart';
 import 'package:apex_circuit/game/race_engine.dart';
 import 'package:apex_circuit/models/car_spec.dart';
+import 'package:apex_circuit/models/championship_spec.dart';
 import 'package:apex_circuit/models/game_state.dart';
 import 'package:apex_circuit/models/progress_data.dart';
 import 'package:apex_circuit/models/track_spec.dart';
@@ -9,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('TrackGeometry', () {
-    test('all four tracks build valid closed splines with props clear of road', () {
+    test('all 11 tracks build valid closed splines with props clear of road', () {
       for (final spec in TrackCatalog.all) {
         final geom = TrackCatalog.geometryFor(spec.id);
         expect(geom.samples.length, greaterThanOrEqualTo(200));
@@ -303,7 +304,8 @@ void main() {
         totalRaces: 5,
         totalWins: 2,
         totalPodiums: 4,
-        championshipWins: 0,
+        championshipWins: 1,
+        wonChampionshipIds: {'rookie_cup'},
         totalDriftMeters: 312.5,
         soundMuted: true,
         controlMode: ControlMode.tilt,
@@ -315,12 +317,65 @@ void main() {
       expect(restored.selectedCarId, 'alpine_evo');
       expect(restored.liveryFor('alpine_evo'), 2);
       expect(restored.isUnlocked('dune_viper'), isTrue);
+      expect(restored.isUnlocked('nova_coupe'), isTrue);
+      expect(restored.isUnlocked('tempo_s'), isTrue);
       expect(restored.isUnlocked('valkyrie_x'), isFalse);
+      expect(restored.wonChampionshipIds, contains('rookie_cup'));
       expect(restored.recordFor('sunstone').bestLap, closeTo(24.51, 1e-6));
       expect(restored.soundMuted, isTrue);
       expect(restored.controlMode, ControlMode.tilt);
       expect(restored.cameraMode, CameraMode.fixed);
       expect(restored.tiltSensitivity, closeTo(1.35, 1e-6));
+
+      // Backward compatibility when older JSON omits wonChampionshipIds.
+      final legacy = original.toJson()..remove('wonChampionshipIds');
+      expect(ProgressData.fromJson(legacy).wonChampionshipIds, isEmpty);
+    });
+
+    test('catalogs expose 10+ tracks, 10+ cars, 5 championships, and valid 10-car points', () {
+      expect(TrackCatalog.all.length, greaterThanOrEqualTo(10));
+      expect(CarCatalog.all.length, greaterThanOrEqualTo(10));
+      expect(ChampionshipCatalog.all.length, greaterThanOrEqualTo(5));
+
+      final trackIds = TrackCatalog.all.map((t) => t.id).toSet();
+      expect(trackIds.length, TrackCatalog.all.length);
+      expect(CarCatalog.all.map((c) => c.id).toSet().length, CarCatalog.all.length);
+
+      for (final series in ChampionshipCatalog.all) {
+        expect(series.rounds, greaterThanOrEqualTo(3));
+        for (final tid in series.trackIds) {
+          expect(trackIds, contains(tid),
+              reason: 'Championship ${series.id} references unknown track $tid');
+        }
+      }
+
+      expect(
+        [for (int p = 1; p <= 10; p++) pointsForPosition(p)],
+        equals([25, 18, 15, 12, 10, 8, 6, 4, 2, 1]),
+      );
+    });
+
+    test('10-car grid race spawns unique racers and produces complete 1..10 ranks', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(
+          trackId: 'redline_oval',
+          playerCarId: 'apex_gt',
+          laps: 2,
+          totalRacers: 10,
+          difficulty: Difficulty.pro,
+        ),
+      );
+      expect(engine.cars.length, 10);
+      expect(engine.cars.map((c) => c.id).toSet().length, 10);
+      expect(engine.cars.map((c) => c.name).toSet().length, 10);
+
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+      for (int i = 0; i < 60; i++) {
+        engine.step(0.016, const CarInput(throttle: 1.0));
+      }
+      final ranks = engine.cars.map((c) => c.positionRank).toSet();
+      expect(ranks, equals({1, 2, 3, 4, 5, 6, 7, 8, 9, 10}));
     });
 
     test('time and ordinal formatting helpers', () {
@@ -331,7 +386,6 @@ void main() {
       expect(ordinal(3), '3rd');
       expect(ordinal(4), '4th');
       expect(ordinal(11), '11th');
-      expect(CarCatalog.all.length, 5);
     });
   });
 }

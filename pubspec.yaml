@@ -1,7 +1,7 @@
 name: apex_circuit
 description: "Top-down offline circuit car racing game with AI opponents, drifting, nitro boost, sound effects, and local records."
 publish_to: 'none'
-version: 1.3.1+5
+version: 1.4.0+6
 
 environment:
   sdk: '>=3.2.0 <4.0.0'

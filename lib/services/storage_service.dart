@@ -65,9 +65,16 @@ class StorageService {
     final records = Map<String, TrackRecord>.from(current.trackRecords);
     records[config.trackId] = updatedRec;
 
+    final nextTotalRaces = current.totalRaces + 1;
     final totalWins = current.totalWins + (player.position == 1 ? 1 : 0);
     final totalPodiums = current.totalPodiums + (player.position <= 3 ? 1 : 0);
     final championshipWins = current.championshipWins + (wonChampionship ? 1 : 0);
+    final nextTotalDrift = current.totalDriftMeters + player.driftDistance;
+
+    final wonChampIds = Set<String>.from(current.wonChampionshipIds);
+    if (wonChampionship && config.championshipId != null) {
+      wonChampIds.add(config.championshipId!);
+    }
 
     final unlocked = Set<String>.from(current.unlockedCarIds)
       ..addAll(CarCatalog.starterIds);
@@ -76,21 +83,38 @@ class StorageService {
     if (totalPodiums >= 1 && unlocked.add('dune_viper')) {
       newlyUnlocked.add('dune_viper');
     }
+    if (nextTotalRaces >= 3 && unlocked.add('canyon_gt4')) {
+      newlyUnlocked.add('canyon_gt4');
+    }
+    if (nextTotalDrift >= 250 && unlocked.add('sakura_rx')) {
+      newlyUnlocked.add('sakura_rx');
+    }
     if (totalWins >= 2 && unlocked.add('alpine_evo')) {
       newlyUnlocked.add('alpine_evo');
     }
-    if (championshipWins >= 1 && unlocked.add('valkyrie_x')) {
+    if (totalPodiums >= 5 && unlocked.add('frost_lm')) {
+      newlyUnlocked.add('frost_lm');
+    }
+    if (totalWins >= 4 && unlocked.add('harbor_rsr')) {
+      newlyUnlocked.add('harbor_rsr');
+    }
+    if (championshipWins >= 1 && unlocked.add('stratos_f2')) {
+      newlyUnlocked.add('stratos_f2');
+    }
+    if ((championshipWins >= 2 || wonChampIds.contains('world_tour')) &&
+        unlocked.add('valkyrie_x')) {
       newlyUnlocked.add('valkyrie_x');
     }
 
     final nextData = current.copyWith(
       trackRecords: records,
       unlockedCarIds: unlocked,
-      totalRaces: current.totalRaces + 1,
+      totalRaces: nextTotalRaces,
       totalWins: totalWins,
       totalPodiums: totalPodiums,
       championshipWins: championshipWins,
-      totalDriftMeters: current.totalDriftMeters + player.driftDistance,
+      wonChampionshipIds: wonChampIds,
+      totalDriftMeters: nextTotalDrift,
     );
 
     await save(nextData);

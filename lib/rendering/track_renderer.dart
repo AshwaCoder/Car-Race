@@ -365,7 +365,7 @@ class TrackRenderer extends CustomPainter {
       ..color = Colors.white.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
-    for (int slot = 0; slot < 6; slot++) {
+    for (int slot = 0; slot < engine.cars.length; slot++) {
       final row = slot ~/ 2;
       final col = slot.isEven ? -1.0 : 1.0;
       final gs = track.wrapDistance(-72.0 - row * 68.0);

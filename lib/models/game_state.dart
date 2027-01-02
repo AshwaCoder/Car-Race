@@ -40,6 +40,7 @@ class RaceConfig {
   final int totalRacers;
   final Difficulty difficulty;
   final GameMode mode;
+  final String? championshipId;
   final int championshipRound;
 
   const RaceConfig({
@@ -50,6 +51,7 @@ class RaceConfig {
     this.totalRacers = 4,
     this.difficulty = Difficulty.pro,
     this.mode = GameMode.quickRace,
+    this.championshipId,
     this.championshipRound = 0,
   });
 }
@@ -122,8 +124,16 @@ int pointsForPosition(int position) {
       return 10;
     case 6:
       return 8;
-    default:
+    case 7:
+      return 6;
+    case 8:
       return 4;
+    case 9:
+      return 2;
+    case 10:
+      return 1;
+    default:
+      return 1;
   }
 }
 
