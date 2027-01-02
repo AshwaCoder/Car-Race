@@ -68,6 +68,8 @@ class RaceCar {
   int checkpointMask = 0; // bits 0,1,2 for 25%, 50%, 75% sectors
   double currentLapTime = 0;
   double bestLapTime = 0;
+  double lapDistanceDriven = 0;
+  final List<double> lapTimes = [];
   double finishTime = 0;
   bool finished = false;
   int positionRank = 1;

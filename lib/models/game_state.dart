@@ -65,6 +65,7 @@ class RacerStanding {
   final int position;
   final double totalTime;
   final double bestLap;
+  final List<double> lapTimes;
   final double driftDistance;
   final int pointsAwarded;
 
@@ -78,6 +79,7 @@ class RacerStanding {
     required this.position,
     required this.totalTime,
     required this.bestLap,
+    this.lapTimes = const [],
     required this.driftDistance,
     required this.pointsAwarded,
   });

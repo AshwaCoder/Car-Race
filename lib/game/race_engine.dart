@@ -473,37 +473,70 @@ class RaceEngine {
     // Update skid marks and particles.
     _updateCarEffects(car, dt);
 
+    // Keep tracking hint synced to the clamped post-barrier projection.
+    car.hintSampleIndex = postProj.sampleIndex;
+
     // Update sequential sector checkpoints & lap counting.
     _updateLapProgress(car, postProj.distanceAlong, dt);
   }
 
   void _updateLapProgress(RaceCar car, double newS, double dt) {
+    final totalLen = track.totalLength;
     car.lastProgressS = car.progressS;
     car.progressS = newS;
 
     if (phase != RacePhase.racing || car.finished) return;
     car.currentLapTime += dt;
 
-    final frac = newS / track.totalLength;
-    if (frac >= 0.22 && frac < 0.45) {
+    // Shortest signed arc-length delta around the closed loop.
+    double deltaS = newS - car.lastProgressS;
+    if (deltaS < -totalLen * 0.5) deltaS += totalLen;
+    if (deltaS > totalLen * 0.5) deltaS -= totalLen;
+
+    // Only accumulate plausible single-frame forward driving progress
+    // (ignores grid roll-in glitches or projection jumps).
+    final maxPlausibleStep = totalLen * 0.08;
+    if (deltaS > 0 && deltaS < maxPlausibleStep) {
+      // Only start counting Lap 1 distance once past the start/finish line.
+      if (car.currentLap > 1 || car.checkpointMask > 0 || newS < totalLen * 0.22) {
+        car.lapDistanceDriven += deltaS;
+      }
+    }
+
+    final frac = newS / totalLen;
+    if (frac >= 0.22 && frac < 0.45 && car.lapDistanceDriven >= totalLen * 0.12) {
       car.checkpointMask |= 1;
-    } else if (frac >= 0.45 && frac < 0.70 && (car.checkpointMask & 1) != 0) {
+    } else if (frac >= 0.45 &&
+        frac < 0.70 &&
+        (car.checkpointMask & 1) != 0 &&
+        car.lapDistanceDriven >= totalLen * 0.35) {
       car.checkpointMask |= 2;
-    } else if (frac >= 0.70 && frac < 0.94 && (car.checkpointMask & 2) != 0) {
+    } else if (frac >= 0.70 &&
+        frac < 0.94 &&
+        (car.checkpointMask & 2) != 0 &&
+        car.lapDistanceDriven >= totalLen * 0.60) {
       car.checkpointMask |= 4;
     }
 
-    // Detect forward wrap across start/finish line after hitting all 3 sectors.
-    final crossedFinish = car.lastProgressS > track.totalLength * 0.78 &&
-        newS < track.totalLength * 0.22;
+    // Strict forward crossing of start/finish seam with full lap distance & time validation.
+    final crossedFinish = car.lastProgressS > totalLen * 0.82 &&
+        newS < totalLen * 0.18 &&
+        deltaS > 0 &&
+        deltaS < totalLen * 0.18;
+    final validFullLap = car.checkpointMask == 7 &&
+        car.lapDistanceDriven >= totalLen * 0.85 &&
+        car.currentLapTime >= 4.0;
 
-    if (crossedFinish && car.checkpointMask == 7) {
-      final isPersonalBest = car.bestLapTime <= 0 || car.currentLapTime < car.bestLapTime;
+    if (crossedFinish && validFullLap) {
+      final completedLapTime = car.currentLapTime;
+      final isPersonalBest = car.bestLapTime <= 0 || completedLapTime < car.bestLapTime;
       final hadPreviousBest = car.bestLapTime > 0;
+      car.lapTimes.add(completedLapTime);
       if (isPersonalBest) {
-        car.bestLapTime = car.currentLapTime;
+        car.bestLapTime = completedLapTime;
       }
       car.checkpointMask = 0;
+      car.lapDistanceDriven = newS;
 
       if (!demoMode && car.currentLap >= config.laps) {
         car.finished = true;
@@ -743,6 +776,7 @@ class RaceEngine {
         position: car.positionRank,
         totalTime: time,
         bestLap: car.bestLapTime,
+        lapTimes: List.unmodifiable(car.lapTimes),
         driftDistance: car.driftDistance,
         pointsAwarded: pointsForPosition(car.positionRank),
       );
