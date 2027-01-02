@@ -1002,6 +1002,39 @@ class _RaceScreenState extends State<RaceScreen>
                   ],
                 ),
               ],
+              if (p.lapTimes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (int i = 0; i < p.lapTimes.length; i++)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppTheme.bgDark,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: (p.bestLap > 0 && (p.lapTimes[i] - p.bestLap).abs() < 0.005)
+                                ? AppTheme.accentEmerald
+                                : AppTheme.border,
+                          ),
+                        ),
+                        child: Text(
+                          'L${i + 1} ${formatRaceTime(p.lapTimes[i])}',
+                          style: TextStyle(
+                            color: (p.bestLap > 0 && (p.lapTimes[i] - p.bestLap).abs() < 0.005)
+                                ? AppTheme.accentEmerald
+                                : AppTheme.textSecondary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 14),
               // Standings rows.
               for (final s in result.standings)

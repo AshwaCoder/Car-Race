@@ -1,3 +1,4 @@
+import 'package:apex_circuit/game/ai_driver.dart';
 import 'package:apex_circuit/game/race_car.dart';
 import 'package:apex_circuit/game/race_engine.dart';
 import 'package:apex_circuit/models/car_spec.dart';
@@ -206,14 +207,66 @@ void main() {
       engine.step(0.016, const CarInput(throttle: 1.0));
       expect(engine.playerCar.currentLap, 1);
 
-      // Now hit all 3 sectors and cross cleanly -> Lap 2.
+      // Even with checkpointMask == 7, insufficient distance/time blocks lap increment.
       engine.playerCar
         ..checkpointMask = 7
+        ..lapDistanceDriven = engine.track.totalLength * 0.4
+        ..currentLapTime = 1.5
+        ..progressS = engine.track.totalLength - 15
+        ..position = after.position
+        ..velocity = after.tangent * 300;
+      engine.step(0.016, const CarInput(throttle: 1.0));
+      expect(engine.playerCar.currentLap, 1);
+
+      // Now hit all 3 sectors with full driven distance and valid lap time -> Lap 2.
+      engine.playerCar
+        ..checkpointMask = 7
+        ..lapDistanceDriven = engine.track.totalLength * 0.92
+        ..currentLapTime = 12.0
         ..progressS = engine.track.totalLength - 15
         ..position = after.position
         ..velocity = after.tangent * 300;
       engine.step(0.016, const CarInput(throttle: 1.0));
       expect(engine.playerCar.currentLap, 2);
+      expect(engine.playerCar.lapTimes.length, 1);
+    });
+
+    test('5-lap Sunstone race completes only after 5 full laps with 5 valid splits', () {
+      final engine = RaceEngine(
+        config: const RaceConfig(
+          trackId: 'sunstone',
+          playerCarId: 'apex_gt',
+          laps: 5,
+          totalRacers: 4,
+          difficulty: Difficulty.pro,
+        ),
+      );
+      engine.phase = RacePhase.racing;
+      engine.countdownTimer = 0;
+
+      // Drive the player car with AI steering until race finishes.
+      int steps = 0;
+      while (engine.phase != RacePhase.finished && steps < 10000) {
+        final input = AiDriver.computeInput(
+          car: engine.playerCar,
+          track: engine.track,
+          allCars: engine.cars,
+          difficulty: Difficulty.pro,
+          playerProgress: engine.playerCar.totalProgress(engine.track.totalLength),
+          raceTime: engine.raceTime,
+        );
+        engine.step(0.016, input);
+        steps++;
+      }
+
+      expect(engine.phase, RacePhase.finished);
+      expect(engine.playerCar.currentLap, 5);
+      expect(engine.playerCar.lapTimes.length, 5);
+      for (final split in engine.playerCar.lapTimes) {
+        expect(split, greaterThan(8.0));
+      }
+      final sumSplits = engine.playerCar.lapTimes.fold<double>(0, (a, b) => a + b);
+      expect(engine.playerCar.finishTime, closeTo(sumSplits, 0.25));
     });
 
     test('chaseUp camera smoothly tracks heading across +/-pi seam', () {
