@@ -31,7 +31,7 @@ class _RaceSetupScreenState extends State<RaceSetupScreen> {
   String _selectedTrackId = TrackCatalog.all.first.id;
   int _laps = 3;
   Difficulty _difficulty = Difficulty.pro;
-  int _totalRacers = 4;
+  int _totalRacers = 6;
 
   void _startRace() {
     final config = RaceConfig(
@@ -143,7 +143,7 @@ class _RaceSetupScreenState extends State<RaceSetupScreen> {
             const SizedBox(height: 8),
             _OptionRow<int>(
               label: 'GRID SIZE',
-              values: const [4, 6],
+              values: const [4, 6, 8, 10],
               selected: _totalRacers,
               labelOf: (v) => '$v Cars',
               onChanged: (v) => setState(() => _totalRacers = v),
@@ -388,6 +388,7 @@ class _OptionRow<T> extends StatelessWidget {
         Expanded(
           child: Wrap(
             spacing: 6,
+            runSpacing: 4,
             children: values.map((v) {
               final active = v == selected;
               return ChoiceChip(

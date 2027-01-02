@@ -62,6 +62,7 @@ class ProgressData {
   final int totalWins;
   final int totalPodiums;
   final int championshipWins;
+  final Set<String> wonChampionshipIds;
   final double totalDriftMeters;
   final bool soundMuted;
   final ControlMode controlMode;
@@ -71,12 +72,13 @@ class ProgressData {
   const ProgressData({
     this.selectedCarId = 'apex_gt',
     this.carLiveries = const {},
-    this.unlockedCarIds = const {'apex_gt', 'breeze_rs'},
+    this.unlockedCarIds = CarCatalog.starterIds,
     this.trackRecords = const {},
     this.totalRaces = 0,
     this.totalWins = 0,
     this.totalPodiums = 0,
     this.championshipWins = 0,
+    this.wonChampionshipIds = const {},
     this.totalDriftMeters = 0,
     this.soundMuted = false,
     this.controlMode = ControlMode.touch,
@@ -101,6 +103,7 @@ class ProgressData {
     int? totalWins,
     int? totalPodiums,
     int? championshipWins,
+    Set<String>? wonChampionshipIds,
     double? totalDriftMeters,
     bool? soundMuted,
     ControlMode? controlMode,
@@ -116,6 +119,7 @@ class ProgressData {
       totalWins: totalWins ?? this.totalWins,
       totalPodiums: totalPodiums ?? this.totalPodiums,
       championshipWins: championshipWins ?? this.championshipWins,
+      wonChampionshipIds: wonChampionshipIds ?? this.wonChampionshipIds,
       totalDriftMeters: totalDriftMeters ?? this.totalDriftMeters,
       soundMuted: soundMuted ?? this.soundMuted,
       controlMode: controlMode ?? this.controlMode,
@@ -133,6 +137,7 @@ class ProgressData {
         'totalWins': totalWins,
         'totalPodiums': totalPodiums,
         'championshipWins': championshipWins,
+        'wonChampionshipIds': wonChampionshipIds.toList(),
         'totalDriftMeters': totalDriftMeters,
         'soundMuted': soundMuted,
         'controlMode': controlMode.name,
@@ -146,6 +151,11 @@ class ProgressData {
             .toSet() ??
         <String>{};
     unlockedRaw.addAll(CarCatalog.starterIds);
+
+    final wonChampRaw = (json['wonChampionshipIds'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toSet() ??
+        <String>{};
 
     final liveriesRaw = (json['carLiveries'] as Map<String, dynamic>?)?.map(
           (k, v) => MapEntry(k, (v as num).toInt()),
@@ -181,6 +191,7 @@ class ProgressData {
       totalWins: (json['totalWins'] as num?)?.toInt() ?? 0,
       totalPodiums: (json['totalPodiums'] as num?)?.toInt() ?? 0,
       championshipWins: (json['championshipWins'] as num?)?.toInt() ?? 0,
+      wonChampionshipIds: wonChampRaw,
       totalDriftMeters: (json['totalDriftMeters'] as num?)?.toDouble() ?? 0,
       soundMuted: (json['soundMuted'] as bool?) ?? false,
       controlMode: control,

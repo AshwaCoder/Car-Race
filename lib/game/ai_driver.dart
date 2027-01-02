@@ -15,6 +15,13 @@ class AiDriver {
     'A. Mehta',
     'C. Moreau',
     'D. Kowalski',
+    'R. Silva',
+    'H. Becker',
+    'N. Alverez',
+    'T. Sato',
+    'E. Petrov',
+    'J. Okafor',
+    'F. Conti',
   ];
 
   static CarInput computeInput({

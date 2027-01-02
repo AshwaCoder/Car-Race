@@ -935,7 +935,7 @@ class _RaceScreenState extends State<RaceScreen>
   }
 
   Widget _buildResultsOverlay(RaceResult result) {
-    final screenW = MediaQuery.of(context).size.width;
+    final screen = MediaQuery.of(context).size;
     final p = result.playerStanding;
     final accent = p.position == 1
         ? AppTheme.accentAmber
@@ -945,45 +945,49 @@ class _RaceScreenState extends State<RaceScreen>
       color: Colors.black.withValues(alpha: 0.72),
       child: Center(
         child: Container(
-          width: math.min(480.0, screenW - 24),
+          width: math.min(480.0, screen.width - 24),
+          constraints: BoxConstraints(maxHeight: screen.height - 40),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppTheme.surface,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(color: accent, width: 1.5),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    p.position == 1 ? Icons.emoji_events_rounded : Icons.flag_rounded,
-                    color: accent,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${ordinal(p.position).toUpperCase()} PLACE',
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.4,
-                        ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      p.position == 1 ? Icons.emoji_events_rounded : Icons.flag_rounded,
+                      color: accent,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${ordinal(p.position).toUpperCase()} PLACE',
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
+                            ),
+                          ),
+                          Text(
+                            'Race Time ${formatRaceTime(p.totalTime)}  •  Best Lap ${formatRaceTime(p.bestLap)}',
+                            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                          ),
+                        ],
                       ),
-                      Text(
-                        'Race Time ${formatRaceTime(p.totalTime)}  •  Best Lap ${formatRaceTime(p.bestLap)}',
-                        style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
               if (result.isNewBestLap || result.isNewBestRace || result.newlyUnlockedCars.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Wrap(
@@ -1121,6 +1125,7 @@ class _RaceScreenState extends State<RaceScreen>
                 ],
               ),
             ],
+          ),
           ),
         ),
       ),
